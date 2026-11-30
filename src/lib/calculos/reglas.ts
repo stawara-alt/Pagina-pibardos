@@ -1,0 +1,121 @@
+// Reglas de cálculo: qué pasó con cada persona en cada evento.
+// Funciones puras (sin base de datos). Todo se calcula con instantes, así que
+// las juntadas que cruzan la medianoche no necesitan ningún caso especial.
+
+import { bajadasDeUltimoMomento } from "../rsvp";
+import type { CambioRsvp, Respuesta, TipoEvento } from "../tipos";
+
+export type EventoCalculo = {
+  id: string;
+  tipo: TipoEvento;
+  hora_citada: Date;
+  hora_pinche: Date | null;
+  usa_qr: boolean;
+  anfitrion_id: string | null;
+  creado_por: string;
+  invitaciones: { user_id: string; rsvp: Respuesta | null }[];
+  asistencias: { user_id: string; llegada: Date | null; salida: Date | null; salida_automatica: boolean }[];
+  historial: CambioRsvp[];
+};
+
+export type ConfigReglas = {
+  tolerancia_min: number;
+  umbral_salida_min: number;
+  horas_ultimo_momento: number;
+};
+
+export type Participacion = {
+  userId: string;
+  eventoId: string;
+  fue: boolean;
+  rsvp: Respuesta | null;
+  esAnfitrion: boolean;
+  /** Creó una cena o evento especial y fue. */
+  organizo: boolean;
+  /** Dijo "Voy" (y lo mantuvo) pero no fue. */
+  planton: boolean;
+  /** Dijo "No voy" pero apareció. */
+  sorpresa: boolean;
+  /** Nunca respondió (el anfitrión no cuenta). */
+  sinResponder: boolean;
+  /** Pasó de "Voy" a "No voy" poco antes y no fue. */
+  bajadaUltimoMomento: boolean;
+  /** Minutos tarde (0 si llegó antes o justo). null si no hay datos o es el anfitrión. */
+  tardanzaMin: number | null;
+  /** true si la tardanza supera la tolerancia. */
+  llegoTarde: boolean | null;
+  /** Minutos que se fue antes del pinche (0 si se quedó hasta el final). */
+  minutosAntesDelPinche: number | null;
+  seFueAntes: boolean | null;
+  apagoLaLuz: boolean | null;
+  /** Minutos que estuvo en la juntada. */
+  minutosEnJuntada: number | null;
+};
+
+const minutos = (desde: Date, hasta: Date) => Math.round((hasta.getTime() - desde.getTime()) / 60_000);
+
+/** Una fila por cada persona invitada o que fue (y el anfitrión). */
+export function participaciones(e: EventoCalculo, config: ConfigReglas): Participacion[] {
+  const bajadas = bajadasDeUltimoMomento(e.historial, e.hora_citada, config.horas_ultimo_momento);
+  const rsvpDe = new Map(e.invitaciones.map((i) => [i.user_id, i.rsvp]));
+  const asistenciaDe = new Map(e.asistencias.map((a) => [a.user_id, a]));
+  const personas = new Set<string>([
+    ...e.invitaciones.map((i) => i.user_id),
+    ...e.asistencias.map((a) => a.user_id),
+    ...(e.anfitrion_id ? [e.anfitrion_id] : []),
+  ]);
+  // Hay horarios confiables solo si el evento usó QR
+  const conHorarios = e.usa_qr;
+
+  return [...personas].map((userId) => {
+    const esAnfitrion = e.anfitrion_id === userId;
+    const a = asistenciaDe.get(userId);
+    const fue = esAnfitrion || !!a;
+    const rsvp = rsvpDe.get(userId) ?? null;
+
+    let tardanzaMin: number | null = null;
+    let llegoTarde: boolean | null = null;
+    let minutosAntesDelPinche: number | null = null;
+    let seFueAntes: boolean | null = null;
+    let apagoLaLuz: boolean | null = null;
+    let minutosEnJuntada: number | null = null;
+
+    if (fue && conHorarios) {
+      if (esAnfitrion) {
+        // Está en su casa: no llega tarde ni se va antes. Su tiempo es de la hora citada al pinche.
+        if (e.hora_pinche) minutosEnJuntada = minutos(e.hora_citada, e.hora_pinche);
+      } else if (a) {
+        if (a.llegada) {
+          tardanzaMin = Math.max(0, minutos(e.hora_citada, a.llegada));
+          llegoTarde = tardanzaMin > config.tolerancia_min;
+        }
+        if (e.hora_pinche && (a.salida || a.salida_automatica)) {
+          minutosAntesDelPinche = a.salida_automatica || !a.salida ? 0 : Math.max(0, minutos(a.salida, e.hora_pinche));
+          seFueAntes = minutosAntesDelPinche > config.umbral_salida_min;
+          apagoLaLuz = !seFueAntes;
+        }
+        const salida = a.salida ?? (a.salida_automatica ? e.hora_pinche : null);
+        if (a.llegada && salida) minutosEnJuntada = Math.max(0, minutos(a.llegada, salida));
+      }
+    }
+
+    return {
+      userId,
+      eventoId: e.id,
+      fue,
+      rsvp,
+      esAnfitrion,
+      organizo: fue && e.tipo !== "casa" && e.creado_por === userId,
+      planton: !fue && rsvp === "voy",
+      sorpresa: fue && !esAnfitrion && rsvp === "no_voy",
+      sinResponder: !esAnfitrion && rsvp === null,
+      bajadaUltimoMomento: !fue && bajadas.has(userId),
+      tardanzaMin,
+      llegoTarde,
+      minutosAntesDelPinche,
+      seFueAntes,
+      apagoLaLuz,
+      minutosEnJuntada,
+    };
+  });
+}
