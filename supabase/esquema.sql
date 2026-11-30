@@ -32,6 +32,9 @@ create table users (
   intentos_fallidos int not null default 0,
   bloqueado_hasta   timestamptz,
   session_version   int not null default 1,   -- subirlo cierra todas sus sesiones
+  foto              bytea,                    -- foto de perfil (JPEG chico, se achica en el celular)
+  foto_tipo         text,
+  foto_version      int not null default 0,   -- cambia con cada foto nueva (para el caché)
   creado_at         timestamptz not null default now(),
   constraint telefono_formato check (telefono is null or telefono ~ '^549[0-9]{10}$')
 );

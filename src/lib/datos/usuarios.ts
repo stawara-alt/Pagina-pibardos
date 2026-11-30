@@ -1,11 +1,15 @@
 import "server-only";
 import bcrypt from "bcryptjs";
-import { sql } from "../db";
+import { asegurarEsquema, sql } from "../db";
 import type { Rol, Usuario } from "../tipos";
 
-const columnas = () => sql`id, nombre, apodo, color, emoji, telefono, cumple, rol, activo`;
+const columnas = () => sql`
+  id, nombre, apodo, color, telefono, cumple, rol, activo,
+  case when foto is not null then foto_version end as foto_version
+`;
 
 export async function listarUsuarios(opciones: { incluirInactivos?: boolean } = {}): Promise<Usuario[]> {
+  await asegurarEsquema();
   return sql<Usuario[]>`
     select ${columnas()} from users
     ${opciones.incluirInactivos ? sql`` : sql`where activo`}
@@ -14,6 +18,7 @@ export async function listarUsuarios(opciones: { incluirInactivos?: boolean } = 
 }
 
 export async function usuarioPorId(id: string): Promise<Usuario | null> {
+  await asegurarEsquema();
   const filas = await sql<Usuario[]>`select ${columnas()} from users where id = ${id}`;
   return filas[0] ?? null;
 }
@@ -32,7 +37,6 @@ export type DatosUsuario = {
   nombre: string;
   apodo: string | null;
   color: string;
-  emoji: string | null;
   telefono: string | null;
   cumple: string | null;
 };
@@ -44,8 +48,8 @@ export async function hashearPin(pin: string): Promise<string> {
 export async function crearUsuario(datos: DatosUsuario & { pin: string; rol: Rol }): Promise<string> {
   const pinHash = await hashearPin(datos.pin);
   const [{ id }] = await sql<{ id: string }[]>`
-    insert into users (nombre, apodo, color, emoji, telefono, cumple, pin_hash, rol)
-    values (${datos.nombre}, ${datos.apodo}, ${datos.color}, ${datos.emoji}, ${datos.telefono},
+    insert into users (nombre, apodo, color, telefono, cumple, pin_hash, rol)
+    values (${datos.nombre}, ${datos.apodo}, ${datos.color}, ${datos.telefono},
             ${datos.cumple}, ${pinHash}, ${datos.rol})
     returning id
   `;
@@ -62,8 +66,8 @@ export async function crearPrimerAdmin(
     const [{ existe }] = await tx<{ existe: boolean }[]>`select exists(select 1 from users) as existe`;
     if (existe) return null;
     const [u] = await tx<{ id: string; session_version: number }[]>`
-      insert into users (nombre, apodo, color, emoji, telefono, cumple, pin_hash, rol)
-      values (${datos.nombre}, ${datos.apodo}, ${datos.color}, ${datos.emoji}, ${datos.telefono},
+      insert into users (nombre, apodo, color, telefono, cumple, pin_hash, rol)
+      values (${datos.nombre}, ${datos.apodo}, ${datos.color}, ${datos.telefono},
               ${datos.cumple}, ${pinHash}, 'admin')
       returning id, session_version
     `;
@@ -75,7 +79,7 @@ export async function actualizarDatosUsuario(id: string, datos: DatosUsuario): P
   await sql`
     update users set
       nombre = ${datos.nombre}, apodo = ${datos.apodo}, color = ${datos.color},
-      emoji = ${datos.emoji}, telefono = ${datos.telefono}, cumple = ${datos.cumple}
+      telefono = ${datos.telefono}, cumple = ${datos.cumple}
     where id = ${id}
   `;
 }
@@ -139,4 +143,30 @@ export async function cerrarSesionesDe(userId: string): Promise<number> {
 
 export async function cambiarRolYEstado(userId: string, rol: Rol, activo: boolean): Promise<void> {
   await sql`update users set rol = ${rol}, activo = ${activo} where id = ${userId}`;
+}
+
+// ---------------------------------------------------------------------
+// Fotos de perfil
+
+export async function guardarFoto(userId: string, bytes: Buffer, tipo: string): Promise<void> {
+  await asegurarEsquema();
+  await sql`
+    update users set foto = ${bytes}, foto_tipo = ${tipo}, foto_version = foto_version + 1
+    where id = ${userId}
+  `;
+}
+
+export async function quitarFoto(userId: string): Promise<void> {
+  await asegurarEsquema();
+  await sql`update users set foto = null, foto_tipo = null, foto_version = foto_version + 1 where id = ${userId}`;
+}
+
+export async function leerFoto(userId: string): Promise<{ bytes: Buffer; tipo: string; version: number } | null> {
+  await asegurarEsquema();
+  const filas = await sql<{ foto: Buffer | null; foto_tipo: string | null; foto_version: number }[]>`
+    select foto, foto_tipo, foto_version from users where id = ${userId}
+  `;
+  const f = filas[0];
+  if (!f?.foto) return null;
+  return { bytes: f.foto, tipo: f.foto_tipo ?? "image/jpeg", version: f.foto_version };
 }

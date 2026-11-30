@@ -5,7 +5,7 @@ import { iniciarSesion } from "@/app/acciones/sesion";
 import { Avatar } from "@/components/Avatar";
 import { nombreCorto } from "@/lib/tipos";
 
-type Persona = { id: string; nombre: string; apodo: string | null; color: string; emoji: string | null };
+type Persona = { id: string; nombre: string; apodo: string | null; color: string; foto_version: number | null };
 
 const CLAVE_ULTIMO = "pib_ultimo_usuario";
 

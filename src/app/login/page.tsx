@@ -30,7 +30,7 @@ async function Contenido({ searchParams }: Props) {
 
   const [usuarios, config] = await Promise.all([listarUsuarios(), obtenerConfiguracion()]);
   // Solo lo necesario para la lista: nada de teléfonos ni cumpleaños para quien no entró.
-  const personas = usuarios.map(({ id, nombre, apodo, color, emoji }) => ({ id, nombre, apodo, color, emoji }));
+  const personas = usuarios.map(({ id, nombre, apodo, color, foto_version }) => ({ id, nombre, apodo, color, foto_version }));
 
   return <FormLogin personas={personas} next={destino} grupo={config.nombre_grupo} />;
 }

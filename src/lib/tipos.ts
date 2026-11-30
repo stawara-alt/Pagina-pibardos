@@ -8,7 +8,8 @@ export type Usuario = {
   nombre: string;
   apodo: string | null;
   color: string;
-  emoji: string | null;
+  /** Versión de la foto de perfil, o null si no tiene. */
+  foto_version: number | null;
   telefono: string | null;
   cumple: string | null; // "AAAA-MM-DD"
   rol: Rol;

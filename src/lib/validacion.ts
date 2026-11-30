@@ -31,7 +31,6 @@ export const esquemaDatosUsuario = z.object({
   nombre: z.string().trim().min(1, "Poné el nombre").max(40, "Máximo 40 caracteres"),
   apodo: textoOpcional(20),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Elegí un color"),
-  emoji: textoOpcional(8),
   telefono: z
     .string()
     .nullable()
@@ -52,10 +51,10 @@ export const esquemaDatosUsuario = z.object({
     ctx.addIssue({ code: "custom", message: r.error });
     return z.NEVER;
   }
-  return { nombre: d.nombre, apodo: d.apodo, color: d.color, emoji: d.emoji, telefono: d.telefono, cumple: r.cumple };
+  return { nombre: d.nombre, apodo: d.apodo, color: d.color, telefono: d.telefono, cumple: r.cumple };
 });
 
-export const CAMPOS_PERSONA = ["nombre", "apodo", "color", "emoji", "telefono", "cumple_dia", "cumple_mes"];
+export const CAMPOS_PERSONA = ["nombre", "apodo", "color", "telefono", "cumple_dia", "cumple_mes"];
 
 export const MESES = [
   "enero", "febrero", "marzo", "abril", "mayo", "junio",

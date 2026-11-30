@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { borrarCookieSesion, guardarCookieSesion } from "@/lib/auth";
 import { esUuid } from "@/lib/datos/eventos";
-import { crearPrimerAdmin, verificarPin } from "@/lib/datos/usuarios";
+import { crearPrimerAdmin, guardarFoto, verificarPin } from "@/lib/datos/usuarios";
+import { leerFotoDelForm } from "@/lib/foto";
 import { rutaSegura } from "@/lib/rutas";
 import { CAMPOS_PERSONA, esquemaDatosUsuario, esquemaPin, leerForm, primerError } from "@/lib/validacion";
 
@@ -49,8 +50,12 @@ export async function configurarPrimerAdmin(_prev: EstadoForm, fd: FormData): Pr
   if (!pin.success) return { error: primerError(pin.error) };
   if (fd.get("pin") !== fd.get("pin2")) return { error: "Los dos PIN no coinciden." };
 
+  const foto = leerFotoDelForm(fd);
+  if (foto.accion === "error") return { error: foto.error };
+
   const u = await crearPrimerAdmin({ ...datos.data, pin: pin.data });
   if (!u) redirect("/login");
+  if (foto.accion === "poner") await guardarFoto(u.id, foto.bytes, foto.tipo);
   await guardarCookieSesion(u.id, u.session_version);
   redirect("/");
 }

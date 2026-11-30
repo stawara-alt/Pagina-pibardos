@@ -50,3 +50,32 @@ export const sql = new Proxy((() => {}) as unknown as postgres.Sql, {
     return typeof valor === "function" ? (valor as (...a: unknown[]) => unknown).bind(c) : valor;
   },
 });
+
+// ---------------------------------------------------------------------
+// Cambios de esquema que la app aplica sola (idempotentes), así nadie tiene
+// que correr SQL a mano cuando se agrega algo. Se chequea una vez por instancia.
+
+let esquemaListo: Promise<void> | null = null;
+
+export function asegurarEsquema(): Promise<void> {
+  esquemaListo ??= (async () => {
+    const [{ falta }] = await sql<{ falta: boolean }[]>`
+      select not exists (
+        select 1 from information_schema.columns
+        where table_schema = 'public' and table_name = 'users' and column_name = 'foto_version'
+      ) as falta
+    `;
+    if (falta) {
+      await sql`
+        alter table users
+          add column if not exists foto bytea,
+          add column if not exists foto_tipo text,
+          add column if not exists foto_version int not null default 0
+      `;
+    }
+  })().catch((e) => {
+    esquemaListo = null; // que lo reintente en el próximo pedido
+    throw e;
+  });
+  return esquemaListo;
+}

@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { sql } from "./db";
+import { asegurarEsquema, sql } from "./db";
 import { COOKIE_SESION, DURACION_SESION_DIAS, firmarSesion, verificarSesion } from "./session-token";
 import type { Usuario } from "./tipos";
 
@@ -11,8 +11,10 @@ export const usuarioActual = cache(async (): Promise<Usuario | null> => {
   const token = (await cookies()).get(COOKIE_SESION)?.value;
   const datos = await verificarSesion(token);
   if (!datos) return null;
+  await asegurarEsquema();
   const filas = await sql<Usuario[]>`
-    select id, nombre, apodo, color, emoji, telefono, cumple, rol, activo
+    select id, nombre, apodo, color, telefono, cumple, rol, activo,
+      case when foto is not null then foto_version end as foto_version
     from users
     where id = ${datos.uid} and activo and session_version = ${datos.sv}
   `;

@@ -1,12 +1,14 @@
 import { AYUDA_TELEFONO } from "@/lib/telefono";
 import { COLORES, MESES, partesCumple } from "@/lib/validacion";
+import { SelectorFoto } from "./SelectorFoto";
 import { Etiqueta } from "./ui";
 
 type Valores = {
+  id?: string;
   nombre?: string;
   apodo?: string | null;
   color?: string;
-  emoji?: string | null;
+  foto_version?: number | null;
   telefono?: string | null;
   cumple?: string | null;
 };
@@ -21,18 +23,14 @@ export function CamposPersona({ valores = {}, conPin = false }: { valores?: Valo
         <Etiqueta htmlFor="nombre">Nombre</Etiqueta>
         <input id="nombre" name="nombre" required maxLength={40} defaultValue={valores.nombre ?? ""} className="campo" autoComplete="off" />
       </div>
-      <div className="grid grid-cols-[1fr_6rem] gap-3">
-        <div>
-          <Etiqueta htmlFor="apodo">Apodo</Etiqueta>
-          <input id="apodo" name="apodo" maxLength={20} defaultValue={valores.apodo ?? ""} className="campo" autoComplete="off" />
-        </div>
-        <div>
-          <Etiqueta htmlFor="emoji">Emoji</Etiqueta>
-          <input id="emoji" name="emoji" maxLength={8} defaultValue={valores.emoji ?? ""} className="campo text-center text-xl" autoComplete="off" />
-        </div>
+      <div>
+        <Etiqueta htmlFor="apodo">Apodo</Etiqueta>
+        <input id="apodo" name="apodo" maxLength={20} defaultValue={valores.apodo ?? ""} className="campo" autoComplete="off" />
       </div>
+      <SelectorFoto persona={{ ...valores, color: colorActual }} />
       <fieldset>
         <legend className="mb-1.5 text-sm font-bold">Color</legend>
+        <p className="-mt-1 mb-2 text-xs text-apagado">Se usa de fondo si no hay foto y en algunos gráficos.</p>
         <div className="grid grid-cols-6 gap-2">
           {COLORES.map((c) => (
             <label

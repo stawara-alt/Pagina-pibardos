@@ -86,6 +86,8 @@ Cada vez que se suben cambios a GitHub, Vercel publica la versión nueva solo, e
 
 **WhatsApp.** El botón **Mandar al grupo de WhatsApp** abre WhatsApp con el mensaje armado y vos elegís el grupo. También se puede mandar uno por uno, o recordarles solo a los que no respondieron. El envío 100% automático (sin tocar nada) necesita una cuenta de WhatsApp Business de Meta con plantillas aprobadas; quedó preparado en `src/lib/whatsapp/notifier.ts` pero no está activado.
 
+**Fotos de perfil.** Cada uno sube la suya desde **Vos** (o el admin desde Admin). Se recortan cuadradas y se achican en el celular antes de subirlas (quedan en unos 30 KB), y se guardan en la misma base de Supabase: no hace falta configurar nada más. Igual que los nombres, las fotos se ven en la pantalla de entrada, o sea que las puede ver cualquiera que tenga el link de la app.
+
 **Teléfonos.** Van en el formato de wa.me: 549 + característica sin el 0 + número sin el 15. Ej: `11 15 2345-6789` se carga como `5491123456789`. La app acepta varias formas de escribirlo y lo corrige sola.
 
 **Si alguien se olvida el PIN:** el admin se lo cambia desde **Vos → Admin → (la persona) → Cambiarle el PIN**. Después de 5 intentos fallidos, la cuenta se bloquea 15 minutos.

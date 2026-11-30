@@ -33,7 +33,6 @@ describe("esquemaDatosUsuario", () => {
       nombre: " Juan ",
       apodo: "",
       color: "#1F3FA6",
-      emoji: "",
       telefono: "11 2345 6789",
       cumple_dia: "14",
       cumple_mes: "3",
@@ -42,7 +41,6 @@ describe("esquemaDatosUsuario", () => {
       nombre: "Juan",
       apodo: null,
       color: "#1F3FA6",
-      emoji: null,
       telefono: "5491123456789",
       cumple: "2000-03-14",
     });

@@ -13,14 +13,22 @@ import {
   cantidadAdminsActivos,
   cerrarSesionesDe,
   crearUsuario,
+  guardarFoto,
+  quitarFoto,
   usuarioPorId,
 } from "@/lib/datos/usuarios";
 import { sql } from "@/lib/db";
+import { leerFotoDelForm, type FotoDelForm } from "@/lib/foto";
 import { CAMPOS_PERSONA, esquemaDatosUsuario, esquemaPin, leerForm, primerError } from "@/lib/validacion";
 import { z } from "zod";
 
 export type EstadoForm = { error?: string; ok?: string } | null;
 
+
+async function aplicarFoto(userId: string, foto: FotoDelForm) {
+  if (foto.accion === "poner") await guardarFoto(userId, foto.bytes, foto.tipo);
+  if (foto.accion === "quitar") await quitarFoto(userId);
+}
 
 // ---------------------------------------------------------------------
 // Perfil propio
@@ -29,7 +37,10 @@ export async function actualizarMiPerfil(_prev: EstadoForm, fd: FormData): Promi
   const yo = await requerirUsuario();
   const r = esquemaDatosUsuario.safeParse(leerForm(fd, CAMPOS_PERSONA));
   if (!r.success) return { error: primerError(r.error) };
+  const foto = leerFotoDelForm(fd);
+  if (foto.accion === "error") return { error: foto.error };
   await actualizarDatosUsuario(yo.id, r.data);
+  await aplicarFoto(yo.id, foto);
   refresh();
   return { ok: "Guardado." };
 }
@@ -62,8 +73,11 @@ export async function crearPersona(_prev: EstadoForm, fd: FormData): Promise<Est
   if (!pin.success) return { error: primerError(pin.error) };
   if (fd.get("pin") !== fd.get("pin2")) return { error: "Los dos PIN no coinciden." };
   const rol = fd.get("rol") === "admin" ? "admin" : "normal";
+  const foto = leerFotoDelForm(fd);
+  if (foto.accion === "error") return { error: foto.error };
 
   const id = await crearUsuario({ ...r.data, pin: pin.data, rol });
+  await aplicarFoto(id, foto);
   await registrarAuditoria(sql, { actor_id: admin.id, accion: "crear_usuario", user_id: id });
   redirect("/admin");
 }
@@ -92,8 +106,11 @@ export async function editarPersona(_prev: EstadoForm, fd: FormData): Promise<Es
     if (!p.success) return { error: primerError(p.error) };
     if (pinNuevo !== fd.get("pin2")) return { error: "Los dos PIN no coinciden." };
   }
+  const foto = leerFotoDelForm(fd);
+  if (foto.accion === "error") return { error: foto.error };
 
   await actualizarDatosUsuario(id, r.data);
+  await aplicarFoto(id, foto);
   await cambiarRolYEstado(id, rol, activo);
   if (pinNuevo) {
     await cambiarPin(id, pinNuevo);
