@@ -5,7 +5,7 @@ import { borrarCookieSesion, guardarCookieSesion } from "@/lib/auth";
 import { esUuid } from "@/lib/datos/eventos";
 import { crearPrimerAdmin, verificarPin } from "@/lib/datos/usuarios";
 import { rutaSegura } from "@/lib/rutas";
-import { esquemaDatosUsuario, esquemaPin, leerForm, primerError } from "@/lib/validacion";
+import { CAMPOS_PERSONA, esquemaDatosUsuario, esquemaPin, leerForm, primerError } from "@/lib/validacion";
 
 export type ResultadoLogin = { error: string } | undefined;
 
@@ -41,7 +41,7 @@ export type EstadoForm = { error?: string; ok?: string } | null;
 
 export async function configurarPrimerAdmin(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
   const datos = esquemaDatosUsuario.safeParse(
-    leerForm(fd, ["nombre", "apodo", "color", "emoji", "telefono", "cumple"]),
+    leerForm(fd, CAMPOS_PERSONA),
   );
   if (!datos.success) return { error: primerError(datos.error) };
 

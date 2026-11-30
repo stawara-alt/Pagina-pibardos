@@ -16,12 +16,11 @@ import {
   usuarioPorId,
 } from "@/lib/datos/usuarios";
 import { sql } from "@/lib/db";
-import { esquemaDatosUsuario, esquemaPin, leerForm, primerError } from "@/lib/validacion";
+import { CAMPOS_PERSONA, esquemaDatosUsuario, esquemaPin, leerForm, primerError } from "@/lib/validacion";
 import { z } from "zod";
 
 export type EstadoForm = { error?: string; ok?: string } | null;
 
-const CAMPOS_PERSONA = ["nombre", "apodo", "color", "emoji", "telefono", "cumple"];
 
 // ---------------------------------------------------------------------
 // Perfil propio

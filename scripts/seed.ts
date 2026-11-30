@@ -38,14 +38,14 @@ const ar = (a: number, m: number, d: number, hh: number, mm: number) => new Date
 
 // Cada persona tiene su "personalidad" para que las estadísticas tengan gracia
 const PERSONAS = [
-  { nombre: "Juan Pérez", apodo: "Juan", color: "#1F3FA6", emoji: "🧉", cumple: "1998-03-14", tel: "5491134567801", rol: "admin", tardanza: 5, va: 0.95, seVa: 0.1, fiable: 0.95 },
-  { nombre: "Tomás García", apodo: "Tomi", color: "#C8283A", emoji: null, cumple: "1999-12-09", tel: "5491134567802", rol: "normal", tardanza: 45, va: 0.8, seVa: 0.15, fiable: 0.7 },
-  { nombre: "Facundo López", apodo: "Facu", color: "#0F7B53", emoji: "🎸", cumple: "1998-07-22", tel: "5491134567803", rol: "normal", tardanza: 12, va: 0.9, seVa: 0.05, fiable: 0.9 },
-  { nombre: "Martín Díaz", apodo: "Tincho", color: "#A86500", emoji: null, cumple: "1997-12-03", tel: "5493515551234", rol: "normal", tardanza: 20, va: 0.85, seVa: 0.5, fiable: 0.85 },
-  { nombre: "Nicolás Romero", apodo: "Nico", color: "#6D28D9", emoji: "🏀", cumple: "1999-05-30", tel: "5491134567805", rol: "normal", tardanza: 8, va: 0.7, seVa: 0.2, fiable: 0.6 },
-  { nombre: "Sofía Fernández", apodo: "Sofi", color: "#0E7490", emoji: "🌻", cumple: "1998-01-18", tel: "5491134567806", rol: "normal", tardanza: 2, va: 0.92, seVa: 0.25, fiable: 0.95 },
+  { nombre: "Juan Pérez", apodo: "Juan", color: "#1F3FA6", emoji: "🧉", cumple: "2000-03-14", tel: "5491134567801", rol: "admin", tardanza: 5, va: 0.95, seVa: 0.1, fiable: 0.95 },
+  { nombre: "Tomás García", apodo: "Tomi", color: "#C8283A", emoji: null, cumple: "2000-12-09", tel: "5491134567802", rol: "normal", tardanza: 45, va: 0.8, seVa: 0.15, fiable: 0.7 },
+  { nombre: "Facundo López", apodo: "Facu", color: "#0F7B53", emoji: "🎸", cumple: "2000-07-22", tel: "5491134567803", rol: "normal", tardanza: 12, va: 0.9, seVa: 0.05, fiable: 0.9 },
+  { nombre: "Martín Díaz", apodo: "Tincho", color: "#A86500", emoji: null, cumple: "2000-12-03", tel: "5493515551234", rol: "normal", tardanza: 20, va: 0.85, seVa: 0.5, fiable: 0.85 },
+  { nombre: "Nicolás Romero", apodo: "Nico", color: "#6D28D9", emoji: "🏀", cumple: "2000-05-30", tel: "5491134567805", rol: "normal", tardanza: 8, va: 0.7, seVa: 0.2, fiable: 0.6 },
+  { nombre: "Sofía Fernández", apodo: "Sofi", color: "#0E7490", emoji: "🌻", cumple: "2000-01-18", tel: "5491134567806", rol: "normal", tardanza: 2, va: 0.92, seVa: 0.25, fiable: 0.95 },
   { nombre: "Camila Ruiz", apodo: "Cami", color: "#BE185D", emoji: null, cumple: "2000-02-29", tel: "5491134567807", rol: "normal", tardanza: 30, va: 0.75, seVa: 0.1, fiable: 0.8 },
-  { nombre: "Lucía Gómez", apodo: "Lu", color: "#4D7C0F", emoji: "🎧", cumple: "1998-09-05", tel: null, rol: "normal", tardanza: 15, va: 0.6, seVa: 0.3, fiable: 0.5 },
+  { nombre: "Lucía Gómez", apodo: "Lu", color: "#4D7C0F", emoji: "🎧", cumple: "2000-09-05", tel: null, rol: "normal", tardanza: 15, va: 0.6, seVa: 0.3, fiable: 0.5 },
 ] as const;
 
 type Plan = {

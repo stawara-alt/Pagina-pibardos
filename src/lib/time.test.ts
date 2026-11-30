@@ -55,15 +55,15 @@ describe("proximoCumple", () => {
   const hoy = desdeInputs("2026-11-30", "23:30"); // en UTC ya es 1/12
 
   it("cuenta días según el calendario argentino", () => {
-    expect(proximoCumple("1995-12-01", hoy)).toMatchObject({ fecha: "2026-12-01", dias: 1, cumpleAnios: 31 });
+    expect(proximoCumple("2000-12-01", hoy)).toEqual({ fecha: "2026-12-01", dias: 1 });
   });
 
   it("hoy es 0 días", () => {
-    expect(proximoCumple("2000-11-30", hoy)).toMatchObject({ fecha: "2026-11-30", dias: 0, cumpleAnios: 26 });
+    expect(proximoCumple("2000-11-30", hoy)).toEqual({ fecha: "2026-11-30", dias: 0 });
   });
 
   it("si ya pasó, es el del año que viene", () => {
-    expect(proximoCumple("1999-03-10", hoy)).toMatchObject({ fecha: "2027-03-10", cumpleAnios: 28 });
+    expect(proximoCumple("2000-03-10", hoy).fecha).toBe("2027-03-10");
   });
 
   it("29 de febrero se festeja el 28 en años no bisiestos", () => {

@@ -10,7 +10,8 @@ import { proximoEventoPara, type EventoResumen } from "@/lib/datos/eventos";
 import { listarUsuarios } from "@/lib/datos/usuarios";
 import { emoji, etiquetaEstado, mapaUsuarios, titulo } from "@/lib/eventos-ui";
 import { motivoNoResponder } from "@/lib/permisos";
-import { diaLargo, diaMesDeFecha, hora, proximoCumple } from "@/lib/time";
+import { diaLargo, hora, proximoCumple } from "@/lib/time";
+import { cumpleLegible } from "@/lib/validacion";
 import { nombreCorto, type Usuario } from "@/lib/tipos";
 
 export default function Inicio() {
@@ -72,8 +73,8 @@ async function Contenido() {
       ) : (
         <Hoja>
           <ul className="divide-y divide-linea">
-            {cumples.map(({ u, dias, cumpleAnios }) => (
-              <FilaCumple key={u.id} u={u} dias={dias} cumpleAnios={cumpleAnios} />
+            {cumples.map(({ u, dias }) => (
+              <FilaCumple key={u.id} u={u} dias={dias} />
             ))}
           </ul>
         </Hoja>
@@ -123,16 +124,14 @@ function TarjetaProxima({ evento: e, usuarios, ahora }: { evento: EventoResumen;
   );
 }
 
-function FilaCumple({ u, dias, cumpleAnios }: { u: Usuario; dias: number; cumpleAnios: number }) {
+function FilaCumple({ u, dias }: { u: Usuario; dias: number }) {
   const cuando = dias === 0 ? "¡Hoy!" : dias === 1 ? "Mañana" : `En ${dias} días`;
   return (
     <li className="flex items-center gap-3 px-4 py-3">
       <Avatar persona={u} />
       <div className="min-w-0 flex-1">
         <p className="truncate font-bold">{nombreCorto(u)}</p>
-        <p className="text-sm text-apagado">
-          {diaMesDeFecha(u.cumple!)}, cumple {cumpleAnios}
-        </p>
+        <p className="text-sm text-apagado">{cumpleLegible(u.cumple!)}</p>
       </div>
       <span className={`text-sm font-bold ${dias <= 7 ? "text-novoy" : "text-apagado"}`}>{cuando}</span>
     </li>

@@ -44,14 +44,57 @@ export const esquemaDatosUsuario = z.object({
       }
       return r.telefono;
     }),
-  cumple: z
-    .string()
-    .nullable()
-    .default(null)
-    .transform((s) => (s ? s.trim() : ""))
-    .refine((s) => s === "" || /^\d{4}-\d{2}-\d{2}$/.test(s), "Fecha de cumpleaños inválida")
-    .transform((s) => (s === "" ? null : s)),
+  cumple_dia: z.string().nullable().default(null),
+  cumple_mes: z.string().nullable().default(null),
+}).transform((d, ctx) => {
+  const r = armarCumple(d.cumple_dia, d.cumple_mes);
+  if (!r.ok) {
+    ctx.addIssue({ code: "custom", message: r.error });
+    return z.NEVER;
+  }
+  return { nombre: d.nombre, apodo: d.apodo, color: d.color, emoji: d.emoji, telefono: d.telefono, cumple: r.cumple };
 });
+
+export const CAMPOS_PERSONA = ["nombre", "apodo", "color", "emoji", "telefono", "cumple_dia", "cumple_mes"];
+
+export const MESES = [
+  "enero", "febrero", "marzo", "abril", "mayo", "junio",
+  "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+];
+const DIAS_POR_MES = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+// El cumpleaños se repite todos los años: solo importan día y mes.
+// En la base se guarda con el año 2000 (bisiesto, así entra el 29/2).
+export const ANIO_CUMPLE = 2000;
+
+export function armarCumple(
+  dia: string | null | undefined,
+  mes: string | null | undefined,
+): { ok: true; cumple: string | null } | { ok: false; error: string } {
+  const d = (dia ?? "").trim();
+  const m = (mes ?? "").trim();
+  if (d === "" && m === "") return { ok: true, cumple: null };
+  if (d === "" || m === "") return { ok: false, error: "Completá el día y el mes del cumpleaños." };
+  const nd = Number(d);
+  const nm = Number(m);
+  if (!Number.isInteger(nm) || nm < 1 || nm > 12) return { ok: false, error: "Mes de cumpleaños inválido." };
+  if (!Number.isInteger(nd) || nd < 1 || nd > DIAS_POR_MES[nm - 1]) {
+    return { ok: false, error: `${MESES[nm - 1][0].toUpperCase()}${MESES[nm - 1].slice(1)} no tiene día ${d}.` };
+  }
+  return { ok: true, cumple: `${ANIO_CUMPLE}-${String(nm).padStart(2, "0")}-${String(nd).padStart(2, "0")}` };
+}
+
+/** "2000-12-03" → { dia: 3, mes: 12 } */
+export function partesCumple(cumple: string | null | undefined): { dia: number; mes: number } | null {
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(cumple ?? "");
+  return m ? { dia: Number(m[2]), mes: Number(m[1]) } : null;
+}
+
+/** "2000-12-03" → "3 de diciembre" */
+export function cumpleLegible(cumple: string): string {
+  const p = partesCumple(cumple);
+  return p ? `${p.dia} de ${MESES[p.mes - 1]}` : "";
+}
 
 /** Lee un FormData como objeto plano (los campos vacíos quedan como "" y los ausentes como null). */
 export function leerForm(fd: FormData, campos: string[]): Record<string, string | null> {

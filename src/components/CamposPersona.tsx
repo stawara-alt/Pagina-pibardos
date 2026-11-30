@@ -1,5 +1,5 @@
 import { AYUDA_TELEFONO } from "@/lib/telefono";
-import { COLORES } from "@/lib/validacion";
+import { COLORES, MESES, partesCumple } from "@/lib/validacion";
 import { Etiqueta } from "./ui";
 
 type Valores = {
@@ -14,6 +14,7 @@ type Valores = {
 /** Campos comunes para crear o editar una persona (sin JS: inputs nativos). */
 export function CamposPersona({ valores = {}, conPin = false }: { valores?: Valores; conPin?: boolean }) {
   const colorActual = valores.color ?? COLORES[0].hex;
+  const cumple = partesCumple(valores.cumple);
   return (
     <>
       <div>
@@ -52,10 +53,27 @@ export function CamposPersona({ valores = {}, conPin = false }: { valores?: Valo
         </Etiqueta>
         <input id="telefono" name="telefono" inputMode="tel" defaultValue={valores.telefono ?? ""} className="campo" autoComplete="off" />
       </div>
-      <div>
-        <Etiqueta htmlFor="cumple">Cumpleaños</Etiqueta>
-        <input id="cumple" name="cumple" type="date" defaultValue={valores.cumple ?? ""} className="campo" />
-      </div>
+      <fieldset>
+        <legend className="mb-1.5 text-sm font-bold">Cumpleaños</legend>
+        <div className="grid grid-cols-[6.5rem_1fr] gap-3">
+          <select name="cumple_dia" aria-label="Día del cumpleaños" defaultValue={cumple?.dia ?? ""} className="campo">
+            <option value="">Día</option>
+            {Array.from({ length: 31 }, (_, i) => (
+              <option key={i + 1} value={i + 1}>
+                {i + 1}
+              </option>
+            ))}
+          </select>
+          <select name="cumple_mes" aria-label="Mes del cumpleaños" defaultValue={cumple?.mes ?? ""} className="campo">
+            <option value="">Mes</option>
+            {MESES.map((m, i) => (
+              <option key={m} value={i + 1}>
+                {m.charAt(0).toUpperCase() + m.slice(1)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </fieldset>
       {conPin && (
         <div className="grid grid-cols-2 gap-3">
           <div>

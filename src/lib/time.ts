@@ -94,11 +94,12 @@ export function duracion(minutos: number): string {
 
 /**
  * Próximo cumpleaños a partir de `hoy` (hora argentina).
+ * Solo importan el día y el mes (el año guardado se ignora).
  * Devuelve la fecha local "AAAA-MM-DD" y cuántos días faltan (0 = hoy).
  * Los nacidos el 29/2 lo festejan el 28/2 en los años no bisiestos.
  */
-export function proximoCumple(cumple: string, hoy: Date): { fecha: string; dias: number; cumpleAnios: number } {
-  const [anioNac, mes, dia] = cumple.split("-").map(Number);
+export function proximoCumple(cumple: string, hoy: Date): { fecha: string; dias: number } {
+  const [, mes, dia] = cumple.split("-").map(Number);
   const hoyLocal = new TZDate(hoy.getTime(), TZ);
   const hoySinHora = new TZDate(hoyLocal.getFullYear(), hoyLocal.getMonth(), hoyLocal.getDate(), TZ);
 
@@ -117,14 +118,7 @@ export function proximoCumple(cumple: string, hoy: Date): { fecha: string; dias:
   return {
     fecha: format(fecha, "yyyy-MM-dd", { in: enAR }),
     dias: differenceInCalendarDays(fecha, hoySinHora, { in: enAR }),
-    cumpleAnios: a - anioNac,
   };
-}
-
-/** "12/12" a partir de "AAAA-MM-DD" (sin pasar por zonas horarias) */
-export function diaMesDeFecha(fecha: string): string {
-  const [, m, d] = fecha.split("-").map(Number);
-  return `${d}/${m}`;
 }
 
 /** Inicio y fin (exclusivo) de un año en hora argentina, como instantes UTC. */
