@@ -24,23 +24,38 @@ export function esUuid(x: string): boolean {
 // ---------------------------------------------------------------------
 // Lectura
 
+export type Asistencia = {
+  user_id: string;
+  llegada: Date | null;
+  salida: Date | null;
+  salida_automatica: boolean;
+  origen_llegada: string | null;
+  origen_salida: string | null;
+  editado_manual: boolean;
+};
+
 export type EventoDetalle = Evento & {
   invitaciones: Invitacion[];
   cumpleaneros: string[];
   historial: CambioRsvp[];
+  asistencias: Asistencia[];
 };
 
 export async function obtenerEvento(id: string): Promise<EventoDetalle | null> {
   if (!esUuid(id)) return null;
-  const [eventos, invitaciones, cumples, historial] = await Promise.all([
+  const [eventos, invitaciones, cumples, historial, asistencias] = await Promise.all([
     sql<Evento[]>`select ${columnas()} from events e where e.id = ${id}`,
     sql<Invitacion[]>`select user_id, rsvp, respondido_at from invitations where event_id = ${id}`,
     sql<{ user_id: string }[]>`select user_id from event_birthdays where event_id = ${id}`,
     sql<CambioRsvp[]>`select user_id, de, a, at from rsvp_history where event_id = ${id} order by at`,
+    sql<Asistencia[]>`
+      select user_id, llegada, salida, salida_automatica, origen_llegada::text, origen_salida::text, editado_manual
+      from attendance where event_id = ${id}
+    `,
   ]);
   const e = eventos[0];
   if (!e) return null;
-  return { ...e, invitaciones, cumpleaneros: cumples.map((c) => c.user_id), historial };
+  return { ...e, invitaciones, cumpleaneros: cumples.map((c) => c.user_id), historial, asistencias };
 }
 
 export type EventoResumen = Evento & {

@@ -42,6 +42,8 @@ export type Participacion = {
   sinResponder: boolean;
   /** Pasó de "Voy" a "No voy" poco antes y no fue. */
   bajadaUltimoMomento: boolean;
+  /** Hora de llegada registrada (solo invitados, en eventos con QR). */
+  llegada: Date | null;
   /** Minutos tarde (0 si llegó antes o justo). null si no hay datos o es el anfitrión. */
   tardanzaMin: number | null;
   /** true si la tardanza supera la tolerancia. */
@@ -75,6 +77,7 @@ export function participaciones(e: EventoCalculo, config: ConfigReglas): Partici
     const fue = esAnfitrion || !!a;
     const rsvp = rsvpDe.get(userId) ?? null;
 
+    let llegada: Date | null = null;
     let tardanzaMin: number | null = null;
     let llegoTarde: boolean | null = null;
     let minutosAntesDelPinche: number | null = null;
@@ -88,6 +91,7 @@ export function participaciones(e: EventoCalculo, config: ConfigReglas): Partici
         if (e.hora_pinche) minutosEnJuntada = minutos(e.hora_citada, e.hora_pinche);
       } else if (a) {
         if (a.llegada) {
+          llegada = a.llegada;
           tardanzaMin = Math.max(0, minutos(e.hora_citada, a.llegada));
           llegoTarde = tardanzaMin > config.tolerancia_min;
         }
@@ -113,6 +117,7 @@ export function participaciones(e: EventoCalculo, config: ConfigReglas): Partici
       sorpresa: fue && !esAnfitrion && rsvp === "no_voy",
       sinResponder: !esAnfitrion && rsvp === null,
       bajadaUltimoMomento: !fue && bajadas.has(userId),
+      llegada,
       tardanzaMin,
       llegoTarde,
       minutosAntesDelPinche,

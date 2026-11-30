@@ -10,7 +10,7 @@ Funciona entera con los planes **gratuitos** de Supabase (la base de datos) y Ve
 | --- | --- | --- |
 | 1 | Personas, login con PIN, eventos, Voy / No voy / Tal vez, avisos por WhatsApp | ✅ Lista |
 | 2 | QR rotativo, llegadas y salidas, pinchar, correcciones, carga de juntadas pasadas | Próxima |
-| 3 | Estadísticas, rankings y Resumen del año | En parte: ya está la **Tabla general** con puntos |
+| 3 | Estadísticas, rankings y Resumen del año | ✅ Tabla general, premios, por persona, gráficos, cumples y "Cómo fue" de cada juntada. Falta el Resumen del año |
 | 4 | App instalable (PWA) y pulido | Pendiente |
 
 ---
@@ -116,7 +116,7 @@ npm run seed -- --forzar     # BORRA TODO y vuelve a cargar los datos de prueba
 
 - **Stack:** Next.js 16 (App Router, Cache Components), TypeScript, Tailwind 4, Postgres (Supabase) con [`postgres`](https://github.com/porsager/postgres) v4, sesiones firmadas con `jose`.
 - **Fechas:** todo `timestamptz` en UTC. Toda conversión a hora argentina pasa por `src/lib/time.ts`. Los tests corren con `TZ=Asia/Tokyo` a propósito, para garantizar que nada dependa de la zona de la máquina.
-- **Puntos de la tabla general:** se ajustan en `src/lib/calculos/puntos.ts` (constante `PUNTOS`). Las reglas por persona y evento (tardanza, irse antes, plantones…) están en `src/lib/calculos/reglas.ts`, con tests.
+- **Puntos de la tabla general:** se ajustan en `src/lib/calculos/puntos.ts` (constante `PUNTOS`). Las reglas por persona y evento (tardanza, irse antes, plantones…) están en `src/lib/calculos/reglas.ts` y las estadísticas (por persona, premios, asistencia por mes, mapa de calor) en `src/lib/calculos/estadisticas.ts`, todo con tests.
 - **Estructura:**
   - `src/lib/datos/`: consultas a la base (solo servidor).
   - `src/app/acciones/`: Server Actions; cada una vuelve a verificar sesión y permisos.

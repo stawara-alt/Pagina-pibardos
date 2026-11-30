@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { cancelarEventoAccion, reactivarEventoAccion } from "@/app/acciones/eventos";
 import { AvisosWhatsApp } from "@/components/AvisosWhatsApp";
 import { Avatar } from "@/components/Avatar";
+import { LineaDeTiempo } from "@/components/LineaDeTiempo";
 import { Palitos } from "@/components/Palitos";
 import { RsvpBotones } from "@/components/RsvpBotones";
 import { Cargando, Hoja, Subtitulo, Titulo, clasesBoton } from "@/components/ui";
@@ -128,7 +129,7 @@ async function Contenido({ params, searchParams }: Props) {
       </dl>
       {evento.notas && <p className="mt-3 rounded-xl bg-hoja p-3 text-sm whitespace-pre-line">{evento.notas}</p>}
 
-      {miInvitacion && (
+      {miInvitacion && vigente && (
         <section className="mt-6">
           <h2 className="mb-2 font-display text-2xl font-bold">¿Venís?</h2>
           <RsvpBotones eventoId={evento.id} actual={miInvitacion.rsvp} cerrado={motivo} />
@@ -154,6 +155,10 @@ async function Contenido({ params, searchParams }: Props) {
             }}
           />
         </section>
+      )}
+
+      {(evento.estado === "pinchado" || (evento.estado === "en_curso" && evento.asistencias.length > 0)) && (
+        <LineaDeTiempo evento={evento} usuarios={mapa} tolerancia={config.tolerancia_min} />
       )}
 
       <Subtitulo>Respuestas</Subtitulo>

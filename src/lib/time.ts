@@ -121,6 +121,27 @@ export function proximoCumple(cumple: string, hoy: Date): { fecha: string; dias:
   };
 }
 
+/**
+ * Hora del día (Buenos Aires) como minutos contados desde el mediodía (0–1439).
+ * Sirve para promediar horas de llegada que cruzan la medianoche:
+ * 23:50 → 710 y 00:10 → 730, cuyo promedio (720) es 00:00 y no 12:00.
+ */
+export function minutosDesdeMediodia(fecha: Date): number {
+  const d = new TZDate(fecha.getTime(), TZ);
+  return (d.getHours() * 60 + d.getMinutes() - 720 + 1440) % 1440;
+}
+
+/** Inversa de minutosDesdeMediodia: 730 → "00:10" */
+export function horaDesdeMediodia(minutos: number): string {
+  const total = (Math.round(minutos) + 720) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
+/** Mes (1–12) en hora argentina */
+export function mesDe(fecha: Date): number {
+  return new TZDate(fecha.getTime(), TZ).getMonth() + 1;
+}
+
 /** Inicio y fin (exclusivo) de un año en hora argentina, como instantes UTC. */
 export function rangoAnio(a: number): { desde: Date; hasta: Date } {
   return {

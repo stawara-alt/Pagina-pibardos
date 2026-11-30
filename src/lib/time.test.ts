@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   desdeInputs,
+  horaDesdeMediodia,
+  mesDe,
+  minutosDesdeMediodia,
   diaCorto,
   duracion,
   hora,
@@ -77,5 +80,22 @@ describe("rangoAnio", () => {
     const { desde, hasta } = rangoAnio(2026);
     expect(desde.toISOString()).toBe("2026-01-01T03:00:00.000Z");
     expect(hasta.toISOString()).toBe("2027-01-01T03:00:00.000Z");
+  });
+});
+
+describe("hora promedio cruzando la medianoche", () => {
+  it("23:50 y 00:10 promedian 00:00", () => {
+    const a = minutosDesdeMediodia(desdeInputs("2026-12-11", "23:50"));
+    const b = minutosDesdeMediodia(desdeInputs("2026-12-12", "00:10"));
+    expect(horaDesdeMediodia((a + b) / 2)).toBe("00:00");
+  });
+
+  it("ida y vuelta", () => {
+    expect(horaDesdeMediodia(minutosDesdeMediodia(desdeInputs("2026-06-01", "21:37")))).toBe("21:37");
+    expect(horaDesdeMediodia(minutosDesdeMediodia(desdeInputs("2026-06-01", "12:00")))).toBe("12:00");
+  });
+
+  it("mesDe usa el mes argentino", () => {
+    expect(mesDe(new Date("2026-12-01T02:00:00Z"))).toBe(11); // 30/11 23:00 en Argentina
   });
 });

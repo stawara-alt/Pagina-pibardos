@@ -19,7 +19,7 @@ export const PUNTOS = {
   /** Quedarse hasta que pincha. */
   apagoLaLuz: 3,
   /** Irse antes del pinche (más que el umbral). */
-  seFueAntes: -2,
+  seFueAntes: -1,
   /** Decir "Voy" y no ir: lo peor. */
   planton: -8,
   /** Bajarse a último momento (al menos avisó). */
