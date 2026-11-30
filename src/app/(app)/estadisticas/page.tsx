@@ -149,19 +149,20 @@ async function Contenido({ searchParams }: Props) {
           </p>
           <ul className="space-y-1.5">
             <ReglaPuntos texto="Ir a la juntada" pts={PUNTOS.asistencia} />
+            <ReglaPuntos texto="Decir que vas y cumplir" pts={PUNTOS.cumplio} />
             <ReglaPuntos texto="Poner casa (además de ir)" pts={PUNTOS.casa} />
             <ReglaPuntos texto="Organizar una cena o salida y ir" pts={PUNTOS.organizo} />
             <ReglaPuntos texto="Llegar puntual" pts={PUNTOS.puntual} />
             <ReglaPuntos texto="Llegar tarde, cada 15 min pasada la tolerancia (máx. −5)" pts={PUNTOS.tardePorBloque} />
             <ReglaPuntos texto="Quedarse hasta que pincha" pts={PUNTOS.apagoLaLuz} />
             <ReglaPuntos texto="Irse antes" pts={PUNTOS.seFueAntes} />
-            <ReglaPuntos texto="Decir que no y aparecer igual" pts={PUNTOS.sorpresa} />
             <ReglaPuntos texto="No responder" pts={PUNTOS.sinResponder} />
             <ReglaPuntos texto="Bajarse a último momento" pts={PUNTOS.bajada} />
             <ReglaPuntos texto="Decir que iba y no ir" pts={PUNTOS.planton} />
           </ul>
           <p className="mt-3 text-apagado">
-            El anfitrión no suma por puntualidad ni por quedarse: está en su casa. En eventos sin QR solo cuenta si fuiste.
+            El anfitrión no suma por puntualidad ni por quedarse: está en su casa. Decir que no e ir igual no suma extra: vale
+            más avisar bien. En eventos sin QR cuenta si fuiste y cómo respondiste.
             Empate: gana el que fue a más juntadas.
           </p>
         </Hoja>

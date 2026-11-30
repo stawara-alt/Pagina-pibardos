@@ -66,11 +66,11 @@ describe("tablaGeneral", () => {
   it("suma puntos por concepto", () => {
     const { filas } = tablaGeneral([e1, e2], config);
     const juan = filas.find((f) => f.userId === "juan")!;
-    // e1: anfitrión (10 + 15). e2: fue (10) + 30 min tarde (-2) + apagó la luz (3)
-    expect(juan.puntos).toBe(10 + 15 + 10 - 2 + PUNTOS.apagoLaLuz);
+    // e1: anfitrión (10 + 10). e2: fue (10) + dijo que iba y fue (2) + 30 min tarde (-2) + apagó la luz (3)
+    expect(juan.puntos).toBe(10 + PUNTOS.casa + 10 + PUNTOS.cumplio - 2 + PUNTOS.apagoLaLuz);
     const tomi = filas.find((f) => f.userId === "tomi")!;
-    // e1: fue (10) + 50 min tarde (-3) + apagó la luz (3). e2: plantón (-8)
-    expect(tomi.puntos).toBe(10 - 3 + 3 - 8);
+    // e1: fue (10) + cumplió (2) + 50 min tarde (-3) + apagó la luz (3). e2: plantón (-8)
+    expect(tomi.puntos).toBe(10 + 2 - 3 + 3 - 8);
     expect(tomi.conceptos.planton).toEqual({ veces: 1, puntos: -8 });
     expect(tomi.tardanzaPromedio).toBe(50);
     expect(tomi.invitado).toBe(2);
@@ -81,11 +81,31 @@ describe("tablaGeneral", () => {
     const { filas, ultimoEventoId } = tablaGeneral([e2, e1], config); // el orden de entrada no importa
     expect(ultimoEventoId).toBe("e2");
     expect(filas.map((f) => f.userId)).toEqual(["sofi", "juan", "tomi"]);
-    // Antes de e2: juan 25, sofi 17, tomi 10. Después: sofi 42, juan 36, tomi 2
+    // Antes de e2: juan 20, sofi 19, tomi 12. Después: sofi 39, juan 33, tomi 4
     expect(filas.find((f) => f.userId === "sofi")!.cambio).toBe(1);
     expect(filas.find((f) => f.userId === "juan")!.cambio).toBe(-1);
     expect(filas.find((f) => f.userId === "tomi")!.cambio).toBe(0);
     expect(filas.find((f) => f.userId === "tomi")!.ultima).toBe(-8);
+  });
+
+  it("ir sin confirmar suma menos que confirmar e ir, y decir que no y aparecer no da extra", () => {
+    const e = evento("e", "2026-11-07", {
+      usa_qr: false,
+      hora_pinche: null,
+      invitaciones: [
+        { user_id: "confirmo", rsvp: "voy" },
+        { user_id: "sin_responder", rsvp: null },
+        { user_id: "dijo_que_no", rsvp: "no_voy" },
+      ],
+      asistencias: ["confirmo", "sin_responder", "dijo_que_no"].map((user_id) => ({
+        user_id,
+        llegada: null,
+        salida: null,
+        salida_automatica: false,
+      })),
+    });
+    const pts = Object.fromEntries(tablaGeneral([e], config).filas.map((f) => [f.userId, f.puntos]));
+    expect(pts).toEqual({ confirmo: 12, dijo_que_no: 10, sin_responder: 8 });
   });
 
   it("empates comparten el puesto", () => {

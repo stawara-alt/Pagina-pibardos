@@ -7,7 +7,7 @@ export const PUNTOS = {
   /** Ir a la juntada. */
   asistencia: 10,
   /** Poner casa (además de la asistencia): es lo que más vale. */
-  casa: 15,
+  casa: 10,
   /** Organizar una cena o evento especial (y ir). */
   organizo: 3,
   /** Llegar dentro de la tolerancia. */
@@ -26,19 +26,19 @@ export const PUNTOS = {
   bajada: -4,
   /** No responder nunca. */
   sinResponder: -2,
-  /** Decir "No voy" y aparecer igual. */
-  sorpresa: 2,
+  /** Decir "Voy" y cumplir. (Decir "No voy" y aparecer no suma extra: el que confirma bien vale más.) */
+  cumplio: 2,
 } as const;
 
 export const CONCEPTOS = [
   { clave: "asistencia", texto: "Fue" },
   { clave: "casa", texto: "Puso casa" },
   { clave: "organizo", texto: "Organizó una salida" },
+  { clave: "cumplio", texto: "Dijo que iba y fue" },
   { clave: "puntual", texto: "Llegó puntual" },
   { clave: "tarde", texto: "Llegó tarde" },
   { clave: "apagoLaLuz", texto: "Apagó la luz" },
   { clave: "seFueAntes", texto: "Se fue antes" },
-  { clave: "sorpresa", texto: "Dijo que no y apareció" },
   { clave: "sinResponder", texto: "No respondió" },
   { clave: "bajada", texto: "Se bajó a último momento" },
   { clave: "planton", texto: "Dijo que iba y no fue" },
@@ -68,7 +68,7 @@ export function puntosDe(p: Participacion, config: ConfigReglas): Partial<Record
   if (p.planton) r.planton = PUNTOS.planton;
   if (p.bajadaUltimoMomento) r.bajada = PUNTOS.bajada;
   if (p.sinResponder) r.sinResponder = PUNTOS.sinResponder;
-  if (p.sorpresa) r.sorpresa = PUNTOS.sorpresa;
+  if (p.cumplio) r.cumplio = PUNTOS.cumplio;
   return r;
 }
 

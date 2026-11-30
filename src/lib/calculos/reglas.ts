@@ -34,6 +34,8 @@ export type Participacion = {
   organizo: boolean;
   /** Dijo "Voy" (y lo mantuvo) pero no fue. */
   planton: boolean;
+  /** Dijo "Voy" y fue (el anfitrión no cuenta). */
+  cumplio: boolean;
   /** Dijo "No voy" pero apareció. */
   sorpresa: boolean;
   /** Nunca respondió (el anfitrión no cuenta). */
@@ -107,6 +109,7 @@ export function participaciones(e: EventoCalculo, config: ConfigReglas): Partici
       esAnfitrion,
       organizo: fue && e.tipo !== "casa" && e.creado_por === userId,
       planton: !fue && rsvp === "voy",
+      cumplio: fue && !esAnfitrion && rsvp === "voy",
       sorpresa: fue && !esAnfitrion && rsvp === "no_voy",
       sinResponder: !esAnfitrion && rsvp === null,
       bajadaUltimoMomento: !fue && bajadas.has(userId),
