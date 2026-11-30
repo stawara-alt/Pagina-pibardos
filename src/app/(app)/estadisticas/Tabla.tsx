@@ -63,7 +63,9 @@ export function Tabla({
             min tarde; irse antes es irse más de {config.umbral_salida_min} min antes del pinche (se cambian en Admin).
           </p>
           <ul className="space-y-1.5">
-            <ReglaPuntos texto="Ir a la juntada" pts={PUNTOS.asistencia} />
+            <ReglaPuntos texto="Ir a un cumpleaños (o festejar el tuyo)" pts={PUNTOS.asistenciaEspecial} />
+            <ReglaPuntos texto="Ir a un viaje o escapada" pts={PUNTOS.asistenciaEspecial} />
+            <ReglaPuntos texto="Ir a cualquier otra juntada" pts={PUNTOS.asistencia} />
             <ReglaPuntos texto="Decir que vas y cumplir" pts={PUNTOS.cumplio} />
             <ReglaPuntos texto="Poner casa (además de ir)" pts={PUNTOS.casa} />
             <ReglaPuntos texto="Organizar una cena o salida y ir" pts={PUNTOS.organizo} />
@@ -77,7 +79,9 @@ export function Tabla({
           </ul>
           <p className="mt-3 text-apagado">
             El anfitrión no suma por puntualidad ni por quedarse: está en su casa. Decir que no e ir igual no suma extra: vale
-            más avisar bien. En eventos sin QR cuenta si fuiste y cómo respondiste. Empate: gana el que fue a más juntadas.
+            más avisar bien. Un viaje es un evento especial que diga “viaje” o “escapada” en de qué se trata. Si un viaje
+            es además un cumpleaños, suma 30 (no 60). En eventos sin QR cuenta si fuiste y cómo respondiste. Empate: gana el
+            que fue a más juntadas.
           </p>
         </Hoja>
       </details>

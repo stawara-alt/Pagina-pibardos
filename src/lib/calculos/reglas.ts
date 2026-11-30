@@ -8,6 +8,9 @@ import type { CambioRsvp, Respuesta, TipoEvento } from "../tipos";
 export type EventoCalculo = {
   id: string;
   tipo: TipoEvento;
+  subtipo?: string | null;
+  /** Personas cuyo cumpleaños se festeja en este evento. */
+  cumpleaneros?: string[];
   hora_citada: Date;
   hora_pinche: Date | null;
   usa_qr: boolean;
@@ -24,9 +27,21 @@ export type ConfigReglas = {
   horas_ultimo_momento: number;
 };
 
+/** Eventos que valen más: festejos de cumpleaños y viajes o escapadas. */
+export type Categoria = "cumple" | "viaje" | null;
+
+const VIAJE = /viaje|escapada|finde|vacaciones/i;
+
+export function categoriaEvento(e: Pick<EventoCalculo, "tipo" | "subtipo" | "cumpleaneros">): Categoria {
+  if ((e.cumpleaneros ?? []).length > 0) return "cumple";
+  if (e.tipo === "especial" && e.subtipo && VIAJE.test(e.subtipo)) return "viaje";
+  return null;
+}
+
 export type Participacion = {
   userId: string;
   eventoId: string;
+  categoria: Categoria;
   fue: boolean;
   rsvp: Respuesta | null;
   esAnfitrion: boolean;
@@ -70,6 +85,7 @@ export function participaciones(e: EventoCalculo, config: ConfigReglas): Partici
   ]);
   // Hay horarios confiables solo si el evento usó QR
   const conHorarios = e.usa_qr;
+  const categoria = categoriaEvento(e);
 
   return [...personas].map((userId) => {
     const esAnfitrion = e.anfitrion_id === userId;
@@ -108,6 +124,7 @@ export function participaciones(e: EventoCalculo, config: ConfigReglas): Partici
     return {
       userId,
       eventoId: e.id,
+      categoria,
       fue,
       rsvp,
       esAnfitrion,

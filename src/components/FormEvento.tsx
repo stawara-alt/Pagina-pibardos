@@ -28,7 +28,7 @@ const TIPOS: { valor: TipoEvento; texto: string; emoji: string; ayuda: string }[
   { valor: "especial", texto: "Especial", emoji: "🎉", ayuda: "Viaje, recital, partido…" },
 ];
 
-const SUBTIPOS = ["salida", "viaje", "recital", "partido", "otro"];
+const SUBTIPOS = ["salida", "viaje", "escapada", "recital", "partido", "otro"];
 
 function ChipsPersonas({ nombre, personas, marcadas }: { nombre: string; personas: Usuario[]; marcadas: string[] }) {
   return (
@@ -111,7 +111,9 @@ export function FormEvento({
 
       {tipo === "especial" && (
         <div>
-          <Etiqueta htmlFor="subtipo">¿De qué se trata?</Etiqueta>
+          <Etiqueta htmlFor="subtipo" ayuda="Si ponés “viaje” o “escapada”, ir suma 30 en la tabla.">
+            ¿De qué se trata?
+          </Etiqueta>
           <input
             id="subtipo"
             name="subtipo"
@@ -185,7 +187,7 @@ export function FormEvento({
 
       <fieldset>
         <legend className="mb-1 text-sm font-bold">¿Se festeja algún cumple?</legend>
-        <p className="mb-2 text-xs text-apagado">Tocá a quién. Si nadie, dejalo así.</p>
+        <p className="mb-2 text-xs text-apagado">Tocá a quién. Si nadie, dejalo así. Ir a un cumple suma 30 en la tabla.</p>
         <ChipsPersonas nombre="cumpleaneros" personas={personas} marcadas={valores.cumpleaneros} />
       </fieldset>
 

@@ -6,7 +6,9 @@ import { participaciones, type ConfigReglas, type EventoCalculo, type Participac
 export const PUNTOS = {
   /** Ir a la juntada. */
   asistencia: 10,
-  /** Poner casa (además de la asistencia): es lo que más vale. */
+  /** Ir a un festejo de cumpleaños (también el cumpleañero) o a un viaje/escapada: lo que más vale. */
+  asistenciaEspecial: 30,
+  /** Poner casa (además de la asistencia). */
   casa: 10,
   /** Organizar una cena o evento especial (y ir). */
   organizo: 3,
@@ -31,7 +33,9 @@ export const PUNTOS = {
 } as const;
 
 export const CONCEPTOS = [
-  { clave: "asistencia", texto: "Fue" },
+  { clave: "cumple", texto: "Fue a un cumpleaños" },
+  { clave: "viaje", texto: "Fue a un viaje o escapada" },
+  { clave: "asistencia", texto: "Fue a una juntada" },
   { clave: "casa", texto: "Puso casa" },
   { clave: "organizo", texto: "Organizó una salida" },
   { clave: "cumplio", texto: "Dijo que iba y fue" },
@@ -56,7 +60,11 @@ export function puntosTardanza(tardanzaMin: number, toleranciaMin: number): numb
 /** Puntos de una persona en un evento, por concepto. */
 export function puntosDe(p: Participacion, config: ConfigReglas): Partial<Record<Concepto, number>> {
   const r: Partial<Record<Concepto, number>> = {};
-  if (p.fue) r.asistencia = PUNTOS.asistencia;
+  if (p.fue) {
+    if (p.categoria === "cumple") r.cumple = PUNTOS.asistenciaEspecial;
+    else if (p.categoria === "viaje") r.viaje = PUNTOS.asistenciaEspecial;
+    else r.asistencia = PUNTOS.asistencia;
+  }
   if (p.esAnfitrion) r.casa = PUNTOS.casa;
   if (p.organizo) r.organizo = PUNTOS.organizo;
   if (p.tardanzaMin !== null) {

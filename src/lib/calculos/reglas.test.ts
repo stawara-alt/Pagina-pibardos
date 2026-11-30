@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { desdeInputs } from "../time";
-import { participaciones, type ConfigReglas, type EventoCalculo } from "./reglas";
+import { categoriaEvento, participaciones, type ConfigReglas, type EventoCalculo } from "./reglas";
 
 const config: ConfigReglas = { tolerancia_min: 10, umbral_salida_min: 15, horas_ultimo_momento: 6 };
 const h = (fecha: string, hora: string) => desdeInputs(fecha, hora);
@@ -150,5 +150,16 @@ describe("organizador", () => {
     });
     const p = de(participaciones(e, config), "sofi");
     expect(p).toMatchObject({ organizo: true, esAnfitrion: false, tardanzaMin: 0 });
+  });
+});
+
+describe("categoriaEvento", () => {
+  it("cumpleaños, viajes y escapadas", () => {
+    expect(categoriaEvento({ tipo: "casa", cumpleaneros: ["juan"] })).toBe("cumple");
+    expect(categoriaEvento({ tipo: "especial", subtipo: "viaje" })).toBe("viaje");
+    expect(categoriaEvento({ tipo: "especial", subtipo: "Escapada a Tigre" })).toBe("viaje");
+    expect(categoriaEvento({ tipo: "especial", subtipo: "finde largo" })).toBe("viaje");
+    expect(categoriaEvento({ tipo: "especial", subtipo: "recital" })).toBeNull();
+    expect(categoriaEvento({ tipo: "casa", cumpleaneros: [] })).toBeNull();
   });
 });

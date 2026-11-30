@@ -108,6 +108,47 @@ describe("tablaGeneral", () => {
     expect(pts).toEqual({ confirmo: 12, dijo_que_no: 10, sin_responder: 8 });
   });
 
+  it("cumpleaños y viajes valen 30 por ir (también para el cumpleañero), sin sumarse entre sí", () => {
+    const sinQr = { usa_qr: false, hora_pinche: null };
+    const fue = (user_id: string) => ({ user_id, llegada: null, salida: null, salida_automatica: false });
+    const cumple = evento("cumple", "2026-03-14", {
+      ...sinQr,
+      cumpleaneros: ["juan"],
+      invitaciones: [{ user_id: "juan", rsvp: null }, { user_id: "tomi", rsvp: null }],
+      asistencias: [fue("juan"), fue("tomi")],
+    });
+    const viaje = evento("viaje", "2026-02-20", {
+      ...sinQr,
+      tipo: "especial",
+      subtipo: "Escapada a Tigre",
+      invitaciones: [{ user_id: "tomi", rsvp: null }],
+      asistencias: [fue("tomi")],
+    });
+    const viajeDeCumple = evento("viaje-cumple", "2026-05-01", {
+      ...sinQr,
+      tipo: "especial",
+      subtipo: "viaje",
+      cumpleaneros: ["sofi"],
+      invitaciones: [{ user_id: "sofi", rsvp: null }],
+      asistencias: [fue("sofi")],
+    });
+    const recital = evento("recital", "2026-06-01", {
+      ...sinQr,
+      tipo: "especial",
+      subtipo: "recital",
+      invitaciones: [{ user_id: "lu", rsvp: null }],
+      asistencias: [fue("lu")],
+    });
+    const filas = new Map(tablaGeneral([cumple, viaje, viajeDeCumple, recital], config).filas.map((f) => [f.userId, f]));
+    // Sin responder resta 2 en todos los casos
+    expect(filas.get("juan")!.conceptos.cumple).toEqual({ veces: 1, puntos: 30 });
+    expect(filas.get("juan")!.puntos).toBe(30 - 2);
+    expect(filas.get("tomi")!.conceptos.viaje).toEqual({ veces: 1, puntos: 30 });
+    expect(filas.get("tomi")!.puntos).toBe(30 - 2 + 30 - 2);
+    expect(filas.get("sofi")!.puntos).toBe(30 - 2);
+    expect(filas.get("lu")!.conceptos.asistencia).toEqual({ veces: 1, puntos: 10 });
+  });
+
   it("empates comparten el puesto", () => {
     const e = evento("e", "2026-11-07", {
       invitaciones: [
