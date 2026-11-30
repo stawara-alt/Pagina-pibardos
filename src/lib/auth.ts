@@ -1,0 +1,51 @@
+import "server-only";
+import { cache } from "react";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { sql } from "./db";
+import { COOKIE_SESION, DURACION_SESION_DIAS, firmarSesion, verificarSesion } from "./session-token";
+import type { Usuario } from "./tipos";
+
+/** Usuario logueado (o null). Se resuelve una sola vez por request. */
+export const usuarioActual = cache(async (): Promise<Usuario | null> => {
+  const token = (await cookies()).get(COOKIE_SESION)?.value;
+  const datos = await verificarSesion(token);
+  if (!datos) return null;
+  const filas = await sql<Usuario[]>`
+    select id, nombre, apodo, color, emoji, telefono, cumple, rol, activo
+    from users
+    where id = ${datos.uid} and activo and session_version = ${datos.sv}
+  `;
+  return filas[0] ?? null;
+});
+
+async function rutaActual(): Promise<string> {
+  return (await headers()).get("x-ruta") ?? "/";
+}
+
+export async function requerirUsuario(): Promise<Usuario> {
+  const u = await usuarioActual();
+  if (!u) redirect(`/login?next=${encodeURIComponent(await rutaActual())}`);
+  return u;
+}
+
+export async function requerirAdmin(): Promise<Usuario> {
+  const u = await requerirUsuario();
+  if (u.rol !== "admin") redirect("/");
+  return u;
+}
+
+export async function guardarCookieSesion(uid: string, sessionVersion: number) {
+  const token = await firmarSesion({ uid, sv: sessionVersion });
+  (await cookies()).set(COOKIE_SESION, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: DURACION_SESION_DIAS * 24 * 60 * 60,
+  });
+}
+
+export async function borrarCookieSesion() {
+  (await cookies()).delete(COOKIE_SESION);
+}

@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import {
+  desdeInputs,
+  diaCorto,
+  duracion,
+  hora,
+  inputFecha,
+  inputHora,
+  minutosEntre,
+  proximoCumple,
+  rangoAnio,
+} from "./time";
+
+describe("desdeInputs", () => {
+  it("interpreta la fecha y hora como hora argentina (UTC-3)", () => {
+    expect(desdeInputs("2026-12-12", "21:30").toISOString()).toBe("2026-12-13T00:30:00.000Z");
+  });
+
+  it("ida y vuelta con los inputs", () => {
+    const d = desdeInputs("2026-01-01", "00:15");
+    expect(inputFecha(d)).toBe("2026-01-01");
+    expect(inputHora(d)).toBe("00:15");
+  });
+
+  it("rechaza fechas inexistentes y horas inválidas", () => {
+    expect(() => desdeInputs("2026-02-30", "21:00")).toThrow();
+    expect(() => desdeInputs("2026-12-12", "25:00")).toThrow();
+    expect(() => desdeInputs("12/12/2026", "21:00")).toThrow();
+  });
+});
+
+describe("formatos", () => {
+  it("muestra día y hora en Buenos Aires aunque el instante sea del día siguiente en UTC", () => {
+    const d = new Date("2026-12-12T00:30:00Z"); // viernes 11/12 21:30 en Argentina
+    expect(diaCorto(d)).toBe("viernes 11/12");
+    expect(hora(d)).toBe("21:30");
+  });
+
+  it("duracion", () => {
+    expect(duracion(23)).toBe("23 min");
+    expect(duracion(70)).toBe("1 h 10 min");
+    expect(duracion(120)).toBe("2 h");
+    expect(duracion(-70)).toBe("1 h 10 min");
+  });
+
+  it("minutosEntre cruzando la medianoche", () => {
+    const a = desdeInputs("2026-12-12", "23:50");
+    const b = desdeInputs("2026-12-13", "00:20");
+    expect(minutosEntre(a, b)).toBe(30);
+    expect(minutosEntre(b, a)).toBe(-30);
+  });
+});
+
+describe("proximoCumple", () => {
+  const hoy = desdeInputs("2026-11-30", "23:30"); // en UTC ya es 1/12
+
+  it("cuenta días según el calendario argentino", () => {
+    expect(proximoCumple("1995-12-01", hoy)).toMatchObject({ fecha: "2026-12-01", dias: 1, cumpleAnios: 31 });
+  });
+
+  it("hoy es 0 días", () => {
+    expect(proximoCumple("2000-11-30", hoy)).toMatchObject({ fecha: "2026-11-30", dias: 0, cumpleAnios: 26 });
+  });
+
+  it("si ya pasó, es el del año que viene", () => {
+    expect(proximoCumple("1999-03-10", hoy)).toMatchObject({ fecha: "2027-03-10", cumpleAnios: 28 });
+  });
+
+  it("29 de febrero se festeja el 28 en años no bisiestos", () => {
+    expect(proximoCumple("2000-02-29", hoy).fecha).toBe("2027-02-28");
+    expect(proximoCumple("2000-02-29", desdeInputs("2027-03-01", "10:00")).fecha).toBe("2028-02-29");
+  });
+});
+
+describe("rangoAnio", () => {
+  it("empieza y termina a la medianoche argentina", () => {
+    const { desde, hasta } = rangoAnio(2026);
+    expect(desde.toISOString()).toBe("2026-01-01T03:00:00.000Z");
+    expect(hasta.toISOString()).toBe("2027-01-01T03:00:00.000Z");
+  });
+});

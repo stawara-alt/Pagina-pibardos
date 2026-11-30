@@ -1,0 +1,249 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { cancelarEventoAccion, reactivarEventoAccion } from "@/app/acciones/eventos";
+import { AvisosWhatsApp } from "@/components/AvisosWhatsApp";
+import { Avatar } from "@/components/Avatar";
+import { Palitos } from "@/components/Palitos";
+import { RsvpBotones } from "@/components/RsvpBotones";
+import { Cargando, Hoja, Subtitulo, Titulo, clasesBoton } from "@/components/ui";
+import { requerirUsuario } from "@/lib/auth";
+import { obtenerConfiguracion } from "@/lib/datos/configuracion";
+import { obtenerEvento } from "@/lib/datos/eventos";
+import { listarUsuarios } from "@/lib/datos/usuarios";
+import { ETIQUETA_TIPO, emoji, etiquetaEstado, mapaUsuarios, titulo } from "@/lib/eventos-ui";
+import { motivoNoResponder, puedeGestionarEvento } from "@/lib/permisos";
+import { bajadasDeUltimoMomento } from "@/lib/rsvp";
+import { diaCorto, diaLargo, diaMes, hora } from "@/lib/time";
+import { nombreCorto, type Respuesta, type Usuario } from "@/lib/tipos";
+import { urlBase } from "@/lib/url";
+
+export const metadata: Metadata = { title: "Evento" };
+
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ nuevo?: string }> };
+
+export default function PaginaEvento(props: Props) {
+  return (
+    <Suspense fallback={<Cargando lineas={4} />}>
+      <Contenido {...props} />
+    </Suspense>
+  );
+}
+
+const GRUPOS: { clave: Respuesta | "sin"; titulo: string; color: string }[] = [
+  { clave: "voy", titulo: "Van", color: "var(--color-voy)" },
+  { clave: "tal_vez", titulo: "Tal vez", color: "var(--color-talvez)" },
+  { clave: "no_voy", titulo: "No van", color: "var(--color-novoy)" },
+  { clave: "sin", titulo: "Sin responder", color: "var(--color-apagado)" },
+];
+
+async function Contenido({ params, searchParams }: Props) {
+  const yo = await requerirUsuario();
+  const { id } = await params;
+  const { nuevo } = await searchParams;
+  const [evento, usuarios, config, base] = await Promise.all([
+    obtenerEvento(id),
+    listarUsuarios({ incluirInactivos: true }),
+    obtenerConfiguracion(),
+    urlBase(),
+  ]);
+  if (!evento) notFound();
+
+  const ahora = new Date();
+  const mapa = mapaUsuarios(usuarios);
+  const persona = (uid: string) => mapa.get(uid);
+  const gestiono = puedeGestionarEvento(evento, yo);
+  const miInvitacion = evento.invitaciones.find((i) => i.user_id === yo.id);
+  const motivo = motivoNoResponder(evento, !!miInvitacion, ahora);
+  const estado = etiquetaEstado(evento, ahora);
+  const vigente = evento.estado === "programado" || evento.estado === "en_curso";
+  const bajadas = bajadasDeUltimoMomento(evento.historial, evento.hora_citada, config.horas_ultimo_momento);
+  const cumpleaneros = evento.cumpleaneros.map(persona).filter((u): u is Usuario => !!u);
+  const anfitrion = evento.anfitrion_id ? persona(evento.anfitrion_id) : undefined;
+  const creador = persona(evento.creado_por);
+
+  const porGrupo = new Map<string, Usuario[]>();
+  for (const inv of evento.invitaciones) {
+    const u = persona(inv.user_id);
+    if (!u) continue;
+    const clave = inv.rsvp ?? "sin";
+    porGrupo.set(clave, [...(porGrupo.get(clave) ?? []), u]);
+  }
+  for (const lista of porGrupo.values()) lista.sort((a, b) => nombreCorto(a).localeCompare(nombreCorto(b)));
+
+  // Para los avisos por WhatsApp: invitados activos, sin contar a quien manda
+  const invitados = evento.invitaciones
+    .map((i) => persona(i.user_id))
+    .filter((u): u is Usuario => !!u && u.activo && u.id !== yo.id);
+  const sinResponder = (porGrupo.get("sin") ?? []).filter((u) => u.activo && u.id !== yo.id);
+
+  return (
+    <>
+      <Titulo volver={{ href: "/eventos", texto: "Eventos" }}>
+        <span aria-hidden>{emoji(evento)} </span>
+        {titulo(evento, mapa)}
+      </Titulo>
+
+      {estado && (
+        <p
+          className={`-mt-2 mb-4 inline-block rounded-full px-3 py-1 text-sm font-bold ${
+            evento.estado === "cancelado" ? "bg-novoy-50 text-novoy" : "bg-tinta-50 text-tinta"
+          }`}
+        >
+          {estado}
+        </p>
+      )}
+
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+        <dt className="text-apagado">Cuándo</dt>
+        <dd className="font-semibold first-letter:uppercase">
+          {evento.fecha_fin && diaCorto(evento.fecha_fin) !== diaCorto(evento.hora_citada)
+            ? `Del ${diaCorto(evento.hora_citada)} al ${diaCorto(evento.fecha_fin)}, arranca ${hora(evento.hora_citada)}`
+            : `${diaLargo(evento.hora_citada)}, ${evento.tipo === "casa" ? "llegada" : "a las"} ${hora(evento.hora_citada)}`}
+        </dd>
+        {evento.lugar && (
+          <>
+            <dt className="text-apagado">Dónde</dt>
+            <dd className="font-semibold">{evento.lugar}</dd>
+          </>
+        )}
+        <dt className="text-apagado">{anfitrion ? "Pone casa" : "Organiza"}</dt>
+        <dd className="flex items-center gap-2 font-semibold">
+          {(anfitrion ?? creador) && <Avatar persona={(anfitrion ?? creador)!} tamanio="sm" />}
+          {anfitrion ? nombreCorto(anfitrion) : creador ? nombreCorto(creador) : "—"}
+        </dd>
+        <dt className="text-apagado">Tipo</dt>
+        <dd className="font-semibold">
+          {ETIQUETA_TIPO[evento.tipo]}
+          {evento.subtipo && `: ${evento.subtipo}`}
+          {!evento.usa_qr && <span className="font-normal text-apagado"> (sin QR, solo asistencia)</span>}
+        </dd>
+        {cumpleaneros.length > 0 && (
+          <>
+            <dt className="text-apagado">Cumple</dt>
+            <dd className="font-semibold">🎂 {cumpleaneros.map(nombreCorto).join(", ")}</dd>
+          </>
+        )}
+      </dl>
+      {evento.notas && <p className="mt-3 rounded-xl bg-hoja p-3 text-sm whitespace-pre-line">{evento.notas}</p>}
+
+      {miInvitacion && (
+        <section className="mt-6">
+          <h2 className="mb-2 font-display text-2xl font-bold">¿Venís?</h2>
+          <RsvpBotones eventoId={evento.id} actual={miInvitacion.rsvp} cerrado={motivo} />
+        </section>
+      )}
+
+      {gestiono && vigente && (
+        <section className="mt-6">
+          <AvisosWhatsApp
+            destacado={nuevo === "1"}
+            invitados={invitados}
+            sinResponder={sinResponder}
+            aviso={{
+              tipo: evento.tipo,
+              subtipo: evento.subtipo,
+              titulo: evento.titulo,
+              lugar: evento.lugar,
+              hora_citada: evento.hora_citada,
+              fecha_fin: evento.fecha_fin,
+              anfitrion: anfitrion ?? null,
+              cumpleaneros,
+              link: `${base}/e/${evento.id}`,
+            }}
+          />
+        </section>
+      )}
+
+      <Subtitulo>Respuestas</Subtitulo>
+      <div className="space-y-3">
+        {GRUPOS.map((g) => {
+          const lista = porGrupo.get(g.clave) ?? [];
+          if (lista.length === 0) return null;
+          return (
+            <Hoja key={g.clave} className="px-4 py-3">
+              <div className="mb-2 flex items-center gap-3">
+                <h3 className="font-bold">{g.titulo}</h3>
+                <Palitos n={lista.length} color={g.color} />
+                <span className="ml-auto font-display text-2xl font-bold" style={{ color: g.color }}>
+                  {lista.length}
+                </span>
+              </div>
+              <ul className="flex flex-wrap gap-x-4 gap-y-2">
+                {lista.map((u) => (
+                  <li key={u.id} className="flex items-center gap-1.5">
+                    <Avatar persona={u} tamanio="sm" />
+                    <span className="font-semibold">{nombreCorto(u)}</span>
+                    {bajadas.has(u.id) && <span className="text-xs font-bold text-novoy">se bajó a último momento</span>}
+                  </li>
+                ))}
+              </ul>
+            </Hoja>
+          );
+        })}
+      </div>
+
+      {evento.historial.length > 0 && (
+        <details className="group mt-4">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-semibold text-tinta">
+            Historial de respuestas
+            <span className="transition-transform group-open:rotate-180" aria-hidden>
+              ▾
+            </span>
+          </summary>
+          <ol className="space-y-1 text-sm">
+            {[...evento.historial].reverse().map((c, i) => {
+              const u = persona(c.user_id);
+              return (
+                <li key={i} className="flex gap-2">
+                  <span className="w-24 shrink-0 text-apagado">
+                    {diaMes(c.at)} {hora(c.at)}
+                  </span>
+                  <span>
+                    <strong>{u ? nombreCorto(u) : "Alguien"}</strong>{" "}
+                    {c.de ? `pasó de ${TEXTO_RSVP[c.de]} a ${TEXTO_RSVP[c.a]}` : `respondió ${TEXTO_RSVP[c.a]}`}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </details>
+      )}
+
+      {gestiono && (
+        <section className="mt-8 space-y-3 border-t border-linea pt-6">
+          {vigente && (
+            <Link href={`/e/${evento.id}/editar`} className={`${clasesBoton.secundario} w-full`}>
+              Editar
+            </Link>
+          )}
+          {vigente && (
+            <details className="group">
+              <summary className={`${clasesBoton.peligro} w-full cursor-pointer list-none`}>Cancelar evento</summary>
+              <form action={cancelarEventoAccion} className="mt-3 rounded-xl bg-novoy-50 p-4">
+                <input type="hidden" name="id" value={evento.id} />
+                <p className="mb-3 text-sm">
+                  Queda marcado como cancelado y no cuenta para las estadísticas. Acordate de avisar en el grupo.
+                </p>
+                <button type="submit" className="min-h-11 w-full rounded-xl bg-novoy px-4 font-bold text-white">
+                  Sí, cancelarlo
+                </button>
+              </form>
+            </details>
+          )}
+          {evento.estado === "cancelado" && (
+            <form action={reactivarEventoAccion}>
+              <input type="hidden" name="id" value={evento.id} />
+              <button type="submit" className={`${clasesBoton.secundario} w-full`}>
+                Volver a programarlo
+              </button>
+            </form>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+
+const TEXTO_RSVP: Record<Respuesta, string> = { voy: "Voy", no_voy: "No voy", tal_vez: "Tal vez" };

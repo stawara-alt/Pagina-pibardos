@@ -1,0 +1,32 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { COOKIE_SESION, verificarSesion } from "@/lib/session-token";
+
+// Chequeo rápido antes de cada página: si no hay sesión válida, al login.
+// (La verificación completa, contra la base, se hace igual en cada página y acción.)
+
+const PUBLICAS = ["/login", "/setup"];
+
+export async function proxy(req: NextRequest) {
+  const { pathname, search } = req.nextUrl;
+  const ruta = pathname + search;
+
+  const headers = new Headers(req.headers);
+  headers.set("x-ruta", ruta);
+
+  const esPublica = PUBLICAS.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  if (!esPublica) {
+    const sesion = await verificarSesion(req.cookies.get(COOKIE_SESION)?.value);
+    if (!sesion) {
+      const url = new URL("/login", req.url);
+      if (ruta !== "/") url.searchParams.set("next", ruta);
+      return NextResponse.redirect(url);
+    }
+  }
+  return NextResponse.next({ request: { headers } });
+}
+
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|iconos/|manifest.webmanifest|sw.js|robots.txt|api/).*)",
+  ],
+};

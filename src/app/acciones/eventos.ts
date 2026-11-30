@@ -1,0 +1,158 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { requerirUsuario } from "@/lib/auth";
+import {
+  actualizarEvento,
+  cancelarEvento,
+  crearEvento,
+  esUuid,
+  obtenerEvento,
+  reactivarEvento,
+  responder,
+  type DatosEvento,
+} from "@/lib/datos/eventos";
+import { listarUsuarios } from "@/lib/datos/usuarios";
+import { puedeGestionarEvento } from "@/lib/permisos";
+import { desdeInputs } from "@/lib/time";
+import type { Respuesta } from "@/lib/tipos";
+import { primerError } from "@/lib/validacion";
+
+export type EstadoForm = { error?: string; ok?: string } | null;
+
+const textoOpcional = (max: number) =>
+  z
+    .string()
+    .nullable()
+    .transform((s) => (s ?? "").trim())
+    .refine((s) => s.length <= max, `Máximo ${max} caracteres`)
+    .transform((s) => (s === "" ? null : s));
+
+const esquemaEvento = z
+  .object({
+    tipo: z.enum(["casa", "cena", "especial"], { message: "Elegí qué tipo de evento es" }),
+    anfitrion_id: z.string().nullable(),
+    subtipo: textoOpcional(30),
+    titulo: textoOpcional(60),
+    lugar: textoOpcional(80),
+    fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Poné la fecha"),
+    hora: z.string().regex(/^\d{1,2}:\d{2}$/, "Poné la hora"),
+    fecha_fin: z.string().nullable(),
+    usa_qr: z.string().nullable(),
+    notas: textoOpcional(300),
+  })
+  .superRefine((d, ctx) => {
+    if (d.tipo === "casa" && !(d.anfitrion_id && esUuid(d.anfitrion_id))) {
+      ctx.addIssue({ code: "custom", message: "Elegí quién pone casa" });
+    }
+    if (d.tipo === "cena" && !d.lugar) {
+      ctx.addIssue({ code: "custom", message: "Poné dónde es la cena" });
+    }
+    if (d.tipo === "especial" && !d.subtipo && !d.titulo) {
+      ctx.addIssue({ code: "custom", message: "Poné qué es (recital, viaje, partido…) o un título" });
+    }
+  });
+
+function leerLista(fd: FormData, campo: string): string[] {
+  return [...new Set(fd.getAll(campo).filter((x): x is string => typeof x === "string" && esUuid(x)))];
+}
+
+export async function guardarEvento(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
+  const yo = await requerirUsuario();
+  const idEditar = typeof fd.get("id") === "string" && fd.get("id") ? String(fd.get("id")) : null;
+
+  const campos = ["tipo", "anfitrion_id", "subtipo", "titulo", "lugar", "fecha", "hora", "fecha_fin", "usa_qr", "notas"];
+  const crudo: Record<string, string | null> = {};
+  for (const c of campos) {
+    const v = fd.get(c);
+    crudo[c] = typeof v === "string" ? v : null;
+  }
+  const r = esquemaEvento.safeParse(crudo);
+  if (!r.success) return { error: primerError(r.error) };
+  const d = r.data;
+
+  let horaCitada: Date;
+  let fechaFin: Date | null = null;
+  try {
+    horaCitada = desdeInputs(d.fecha, d.hora);
+    if (d.tipo === "especial" && d.fecha_fin) {
+      fechaFin = desdeInputs(d.fecha_fin, "23:59");
+      if (fechaFin.getTime() < horaCitada.getTime()) return { error: "La fecha de fin es anterior al inicio." };
+    }
+  } catch {
+    return { error: "Revisá la fecha y la hora." };
+  }
+
+  // Solo personas activas que existan
+  const activos = new Set((await listarUsuarios()).map((u) => u.id));
+  const anfitrion = d.tipo === "casa" ? d.anfitrion_id : null;
+  if (anfitrion && !activos.has(anfitrion)) return { error: "Esa persona no está activa." };
+  const cumpleaneros = leerLista(fd, "cumpleaneros").filter((id) => activos.has(id));
+  // El anfitrión y los cumpleañeros siempre están invitados
+  const invitados = [...new Set([...leerLista(fd, "invitados"), ...cumpleaneros, ...(anfitrion ? [anfitrion] : [])])].filter(
+    (id) => activos.has(id),
+  );
+  if (invitados.length === 0) return { error: "Invitá al menos a una persona." };
+
+  const datos: DatosEvento = {
+    tipo: d.tipo,
+    subtipo: d.tipo === "especial" ? d.subtipo : null,
+    titulo: d.titulo,
+    lugar: d.lugar,
+    hora_citada: horaCitada,
+    fecha_fin: fechaFin,
+    anfitrion_id: anfitrion,
+    usa_qr: d.tipo === "especial" ? d.usa_qr === "on" : true,
+    notas: d.notas,
+    invitados,
+    cumpleaneros,
+  };
+
+  if (idEditar) {
+    const evento = await obtenerEvento(idEditar);
+    if (!evento) return { error: "Ese evento no existe." };
+    if (!puedeGestionarEvento(evento, yo)) return { error: "Solo el creador, el anfitrión o un admin pueden editarlo." };
+    // Al editar se conservan invitados inactivos que ya estaban (no aparecen en el formulario)
+    const inactivosQueEstaban = evento.invitaciones.map((i) => i.user_id).filter((id) => !activos.has(id));
+    datos.invitados = [...new Set([...datos.invitados, ...inactivosQueEstaban])];
+    await actualizarEvento(idEditar, datos, yo.id);
+    redirect(`/e/${idEditar}`);
+  }
+
+  if (horaCitada.getTime() < Date.now() - 60 * 60_000) {
+    return { error: "Esa fecha ya pasó. La carga de juntadas pasadas llega en la próxima etapa." };
+  }
+  const id = await crearEvento(datos, yo.id);
+  redirect(`/e/${id}?nuevo=1`);
+}
+
+const RESPUESTAS: Respuesta[] = ["voy", "no_voy", "tal_vez"];
+
+export async function responderEvento(eventoId: string, respuesta: Respuesta): Promise<{ error?: string }> {
+  const yo = await requerirUsuario();
+  if (!esUuid(eventoId) || !RESPUESTAS.includes(respuesta)) return { error: "Respuesta inválida." };
+  const r = await responder(eventoId, yo.id, respuesta);
+  if (!r.ok) return { error: r.error };
+  refresh();
+  return {};
+}
+
+export async function cancelarEventoAccion(fd: FormData): Promise<void> {
+  const yo = await requerirUsuario();
+  const id = String(fd.get("id") ?? "");
+  const evento = await obtenerEvento(id);
+  if (!evento || !puedeGestionarEvento(evento, yo)) redirect("/eventos");
+  if (evento.estado === "programado" || evento.estado === "en_curso") await cancelarEvento(id, yo.id);
+  redirect(`/e/${id}`);
+}
+
+export async function reactivarEventoAccion(fd: FormData): Promise<void> {
+  const yo = await requerirUsuario();
+  const id = String(fd.get("id") ?? "");
+  const evento = await obtenerEvento(id);
+  if (!evento || !puedeGestionarEvento(evento, yo)) redirect("/eventos");
+  await reactivarEvento(id, yo.id);
+  redirect(`/e/${id}`);
+}

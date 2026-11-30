@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+/*
+  Sistema visual
+  - Papel frío de fondo, hojas blancas encima y tinta de birome azul para las acciones.
+  - Títulos y números en Big Shoulders (condensada, de tablero); textos en Atkinson
+    Hyperlegible, pensada para leerse bien en un celular a la noche.
+  - Lo memorable son los "palitos": los conteos se dibujan como los tantos del truco.
+*/
+
+@theme {
+  --color-papel: #eef1f6;
+  --color-hoja: #ffffff;
+  --color-tinta: #1f3fa6;
+  --color-tinta-oscura: #162f80;
+  --color-tinta-50: #e7ecf8;
+  --color-texto: #161b2e;
+  --color-apagado: #5b6478;
+  --color-linea: #d6dce8;
+  --color-voy: #0f7b53;
+  --color-voy-50: #e2f3eb;
+  --color-talvez: #995c00;
+  --color-talvez-50: #fbefd9;
+  --color-novoy: #c8283a;
+  --color-novoy-50: #fbe6e9;
+
+  --font-sans: "Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Big Shoulders Display Variable", "Arial Narrow", ui-sans-serif, sans-serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: var(--color-papel);
+  color: var(--color-texto);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-tinta);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Inputs nativos con el mismo tamaño en todos lados (y sin zoom en iPhone: 16px) */
+.campo {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.625rem 0.875rem;
+  font-size: 1rem;
+  background: var(--color-hoja);
+  border: 1px solid var(--color-linea);
+  border-radius: 0.75rem;
+  color: var(--color-texto);
+}
+.campo:focus {
+  border-color: var(--color-tinta);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-tinta-50);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,163 @@
+-- =====================================================================
+-- Esquema de la app de juntadas.
+-- Se corre UNA sola vez en el SQL Editor de Supabase (ver README).
+-- Todas las fechas y horas son timestamptz (se guardan en UTC).
+-- =====================================================================
+
+create type rol_usuario    as enum ('admin', 'normal');
+create type tipo_evento    as enum ('casa', 'cena', 'especial');
+create type estado_evento  as enum ('programado', 'en_curso', 'pinchado', 'cancelado');
+create type respuesta_rsvp as enum ('voy', 'no_voy', 'tal_vez');
+-- De dónde salió un horario de llegada o salida:
+--   qr        escaneó el QR
+--   boton     el organizador tocó "Llegué" en el Modo QR
+--   manual    lo cargó a mano el creador o un admin
+--   retro     carga retroactiva de una juntada pasada
+--   anfitrion el anfitrión "llega" a la hora citada (está en su casa)
+--   pinche    salida automática al pinchar la juntada
+create type origen_horario as enum ('qr', 'boton', 'manual', 'retro', 'anfitrion', 'pinche');
+
+-- ---------------------------------------------------------------------
+create table users (
+  id                uuid primary key default gen_random_uuid(),
+  nombre            text not null,
+  apodo             text,
+  color             text not null default '#1F3FA6',
+  emoji             text,
+  telefono          text,            -- formato wa.me: 549 + característica + número
+  cumple            date,
+  pin_hash          text not null,
+  rol               rol_usuario not null default 'normal',
+  activo            boolean not null default true,
+  intentos_fallidos int not null default 0,
+  bloqueado_hasta   timestamptz,
+  session_version   int not null default 1,   -- subirlo cierra todas sus sesiones
+  creado_at         timestamptz not null default now(),
+  constraint telefono_formato check (telefono is null or telefono ~ '^549[0-9]{10}$')
+);
+
+-- ---------------------------------------------------------------------
+create table events (
+  id              uuid primary key default gen_random_uuid(),
+  tipo            tipo_evento not null,
+  subtipo         text,              -- eventos especiales: salida, viaje, recital, partido...
+  titulo          text,
+  lugar           text,
+  hora_citada     timestamptz not null,
+  fecha_fin       timestamptz,       -- para viajes de varios días
+  anfitrion_id    uuid references users(id),
+  creado_por      uuid not null references users(id),
+  usa_qr          boolean not null default true,
+  qr_secret       text not null,
+  qr_abierto_por  uuid references users(id),
+  qr_abierto_at   timestamptz,
+  hora_pinche     timestamptz,
+  pinchado_por    uuid references users(id),
+  estado          estado_evento not null default 'programado',
+  es_retroactivo  boolean not null default false,
+  notas           text,
+  creado_at       timestamptz not null default now(),
+  actualizado_at  timestamptz not null default now(),
+  constraint casa_tiene_anfitrion check (tipo <> 'casa' or anfitrion_id is not null),
+  constraint anfitrion_solo_en_casa check (tipo = 'casa' or anfitrion_id is null),
+  constraint fin_despues_de_inicio check (fecha_fin is null or fecha_fin >= hora_citada),
+  constraint pinche_despues_de_inicio check (hora_pinche is null or hora_pinche >= hora_citada)
+);
+create index events_hora_citada_idx on events (hora_citada);
+
+-- Cumpleaños festejados en un evento
+create table event_birthdays (
+  event_id uuid not null references events(id) on delete cascade,
+  user_id  uuid not null references users(id),
+  primary key (event_id, user_id)
+);
+
+-- Invitados y su respuesta actual
+create table invitations (
+  event_id      uuid not null references events(id) on delete cascade,
+  user_id       uuid not null references users(id),
+  rsvp          respuesta_rsvp,       -- null = no respondió
+  respondido_at timestamptz,
+  primary key (event_id, user_id)
+);
+create index invitations_user_idx on invitations (user_id);
+
+-- Cada cambio de respuesta (para saber quién se bajó a último momento)
+create table rsvp_history (
+  id        bigint generated always as identity primary key,
+  event_id  uuid not null references events(id) on delete cascade,
+  user_id   uuid not null references users(id),
+  de        respuesta_rsvp,
+  a         respuesta_rsvp not null,
+  at        timestamptz not null default now()
+);
+create index rsvp_history_event_idx on rsvp_history (event_id);
+
+-- Una fila = esa persona fue. Los horarios pueden faltar.
+create table attendance (
+  event_id          uuid not null references events(id) on delete cascade,
+  user_id           uuid not null references users(id),
+  llegada           timestamptz,
+  salida            timestamptz,
+  salida_automatica boolean not null default false,
+  origen_llegada    origen_horario,
+  origen_salida     origen_horario,
+  ultimo_scan_at    timestamptz,
+  editado_manual    boolean not null default false,
+  primary key (event_id, user_id),
+  constraint salida_despues_de_llegada check (salida is null or llegada is null or salida >= llegada)
+);
+create index attendance_user_idx on attendance (user_id);
+
+-- Registro de correcciones y acciones sensibles
+create table audit_log (
+  id        bigint generated always as identity primary key,
+  actor_id  uuid references users(id),
+  accion    text not null,
+  event_id  uuid references events(id) on delete set null,
+  user_id   uuid references users(id),
+  campo     text,
+  antes     text,
+  despues   text,
+  at        timestamptz not null default now()
+);
+create index audit_log_event_idx on audit_log (event_id);
+
+-- Configuración (una sola fila)
+create table settings (
+  id                   int primary key default 1,
+  nombre_grupo         text not null default 'Pibardos',
+  tolerancia_min       int not null default 10,
+  umbral_salida_min    int not null default 15,
+  horas_aviso_pinche   int not null default 8,
+  horas_ultimo_momento int not null default 6,
+  constraint una_sola_fila check (id = 1)
+);
+insert into settings default values;
+
+-- ---------------------------------------------------------------------
+-- Seguridad: la app accede a la base SOLO desde el servidor.
+-- Se activa Row Level Security en todas las tablas y no se crea ninguna
+-- política, así que con la clave pública de Supabase no se puede leer
+-- ni escribir nada.
+-- ---------------------------------------------------------------------
+alter table users           enable row level security;
+alter table events          enable row level security;
+alter table event_birthdays enable row level security;
+alter table invitations     enable row level security;
+alter table rsvp_history    enable row level security;
+alter table attendance      enable row level security;
+alter table audit_log       enable row level security;
+alter table settings        enable row level security;
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on all tables in schema public from anon;
+    revoke all on all sequences in schema public from anon;
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    revoke all on all tables in schema public from authenticated;
+    revoke all on all sequences in schema public from authenticated;
+  end if;
+end $$;

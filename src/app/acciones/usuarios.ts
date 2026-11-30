@@ -1,0 +1,157 @@
+"use server";
+
+import bcrypt from "bcryptjs";
+import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
+import { guardarCookieSesion, requerirAdmin, requerirUsuario } from "@/lib/auth";
+import { guardarConfiguracion } from "@/lib/datos/configuracion";
+import { esUuid, registrarAuditoria } from "@/lib/datos/eventos";
+import {
+  actualizarDatosUsuario,
+  cambiarPin,
+  cambiarRolYEstado,
+  cantidadAdminsActivos,
+  cerrarSesionesDe,
+  crearUsuario,
+  usuarioPorId,
+} from "@/lib/datos/usuarios";
+import { sql } from "@/lib/db";
+import { esquemaDatosUsuario, esquemaPin, leerForm, primerError } from "@/lib/validacion";
+import { z } from "zod";
+
+export type EstadoForm = { error?: string; ok?: string } | null;
+
+const CAMPOS_PERSONA = ["nombre", "apodo", "color", "emoji", "telefono", "cumple"];
+
+// ---------------------------------------------------------------------
+// Perfil propio
+
+export async function actualizarMiPerfil(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
+  const yo = await requerirUsuario();
+  const r = esquemaDatosUsuario.safeParse(leerForm(fd, CAMPOS_PERSONA));
+  if (!r.success) return { error: primerError(r.error) };
+  await actualizarDatosUsuario(yo.id, r.data);
+  refresh();
+  return { ok: "Guardado." };
+}
+
+export async function cambiarMiPin(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
+  const yo = await requerirUsuario();
+  const actual = String(fd.get("pin_actual") ?? "");
+  const nuevo = esquemaPin.safeParse(fd.get("pin"));
+  if (!nuevo.success) return { error: primerError(nuevo.error) };
+  if (fd.get("pin") !== fd.get("pin2")) return { error: "Los dos PIN nuevos no coinciden." };
+
+  const [fila] = await sql<{ pin_hash: string }[]>`select pin_hash from users where id = ${yo.id}`;
+  if (!fila || !(await bcrypt.compare(actual, fila.pin_hash))) return { error: "El PIN actual no es correcto." };
+
+  await cambiarPin(yo.id, nuevo.data);
+  // Cierra las sesiones de otros dispositivos y renueva la de este
+  const version = await cerrarSesionesDe(yo.id);
+  await guardarCookieSesion(yo.id, version);
+  return { ok: "PIN cambiado. Se cerró la sesión en tus otros dispositivos." };
+}
+
+// ---------------------------------------------------------------------
+// Admin: personas
+
+export async function crearPersona(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
+  const admin = await requerirAdmin();
+  const r = esquemaDatosUsuario.safeParse(leerForm(fd, CAMPOS_PERSONA));
+  if (!r.success) return { error: primerError(r.error) };
+  const pin = esquemaPin.safeParse(fd.get("pin"));
+  if (!pin.success) return { error: primerError(pin.error) };
+  if (fd.get("pin") !== fd.get("pin2")) return { error: "Los dos PIN no coinciden." };
+  const rol = fd.get("rol") === "admin" ? "admin" : "normal";
+
+  const id = await crearUsuario({ ...r.data, pin: pin.data, rol });
+  await registrarAuditoria(sql, { actor_id: admin.id, accion: "crear_usuario", user_id: id });
+  redirect("/admin");
+}
+
+export async function editarPersona(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
+  const admin = await requerirAdmin();
+  const id = String(fd.get("id") ?? "");
+  if (!esUuid(id)) return { error: "Persona inválida." };
+  const antes = await usuarioPorId(id);
+  if (!antes) return { error: "Esa persona no existe." };
+
+  const r = esquemaDatosUsuario.safeParse(leerForm(fd, CAMPOS_PERSONA));
+  if (!r.success) return { error: primerError(r.error) };
+  const rol = fd.get("rol") === "admin" ? "admin" : "normal";
+  const activo = fd.get("activo") === "on";
+
+  // Que nunca quede el grupo sin admin
+  const dejaDeSerAdmin = antes.rol === "admin" && antes.activo && (rol !== "admin" || !activo);
+  if (dejaDeSerAdmin && (await cantidadAdminsActivos()) <= 1) {
+    return { error: "Tiene que quedar al menos un admin activo." };
+  }
+
+  const pinNuevo = String(fd.get("pin") ?? "");
+  if (pinNuevo) {
+    const p = esquemaPin.safeParse(pinNuevo);
+    if (!p.success) return { error: primerError(p.error) };
+    if (pinNuevo !== fd.get("pin2")) return { error: "Los dos PIN no coinciden." };
+  }
+
+  await actualizarDatosUsuario(id, r.data);
+  await cambiarRolYEstado(id, rol, activo);
+  if (pinNuevo) {
+    await cambiarPin(id, pinNuevo);
+    await registrarAuditoria(sql, { actor_id: admin.id, accion: "cambiar_pin", user_id: id });
+  }
+  if (antes.rol !== rol) {
+    await registrarAuditoria(sql, { actor_id: admin.id, accion: "cambiar_rol", user_id: id, antes: antes.rol, despues: rol });
+  }
+  if (antes.activo !== activo) {
+    await registrarAuditoria(sql, {
+      actor_id: admin.id,
+      accion: activo ? "activar_usuario" : "desactivar_usuario",
+      user_id: id,
+    });
+    if (!activo) await cerrarSesionesDe(id);
+  }
+  if (id === admin.id && (rol !== "admin" || !activo)) redirect("/");
+  refresh();
+  return { ok: pinNuevo ? "Guardado. El PIN nuevo ya funciona." : "Guardado." };
+}
+
+export async function cerrarSesionesPersona(fd: FormData): Promise<void> {
+  const admin = await requerirAdmin();
+  const id = String(fd.get("id") ?? "");
+  if (!esUuid(id)) return;
+  await cerrarSesionesDe(id);
+  await registrarAuditoria(sql, { actor_id: admin.id, accion: "cerrar_sesiones", user_id: id });
+  if (id === admin.id) redirect("/login");
+  redirect(`/admin/personas/${id}?sesiones=cerradas`);
+}
+
+// ---------------------------------------------------------------------
+// Admin: configuración
+
+const entero = (min: number, max: number, nombre: string) =>
+  z.coerce
+    .number({ message: `${nombre}: poné un número` })
+    .int(`${nombre}: tiene que ser un número entero`)
+    .min(min, `${nombre}: mínimo ${min}`)
+    .max(max, `${nombre}: máximo ${max}`);
+
+const esquemaConfig = z.object({
+  nombre_grupo: z.string().trim().min(1, "Poné el nombre del grupo").max(30, "Nombre del grupo: máximo 30 caracteres"),
+  tolerancia_min: entero(0, 60, "Tolerancia"),
+  umbral_salida_min: entero(0, 180, "Umbral de salida"),
+  horas_aviso_pinche: entero(1, 48, "Aviso de pinche"),
+  horas_ultimo_momento: entero(1, 72, "Último momento"),
+});
+
+export async function guardarConfig(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
+  const admin = await requerirAdmin();
+  const r = esquemaConfig.safeParse(
+    leerForm(fd, ["nombre_grupo", "tolerancia_min", "umbral_salida_min", "horas_aviso_pinche", "horas_ultimo_momento"]),
+  );
+  if (!r.success) return { error: primerError(r.error) };
+  await guardarConfiguracion(r.data);
+  await registrarAuditoria(sql, { actor_id: admin.id, accion: "editar_configuracion", despues: JSON.stringify(r.data) });
+  refresh();
+  return { ok: "Configuración guardada." };
+}

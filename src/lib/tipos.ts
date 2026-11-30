@@ -1,0 +1,59 @@
+export type Rol = "admin" | "normal";
+export type TipoEvento = "casa" | "cena" | "especial";
+export type EstadoEvento = "programado" | "en_curso" | "pinchado" | "cancelado";
+export type Respuesta = "voy" | "no_voy" | "tal_vez";
+
+export type Usuario = {
+  id: string;
+  nombre: string;
+  apodo: string | null;
+  color: string;
+  emoji: string | null;
+  telefono: string | null;
+  cumple: string | null; // "AAAA-MM-DD"
+  rol: Rol;
+  activo: boolean;
+};
+
+export type Evento = {
+  id: string;
+  tipo: TipoEvento;
+  subtipo: string | null;
+  titulo: string | null;
+  lugar: string | null;
+  hora_citada: Date;
+  fecha_fin: Date | null;
+  anfitrion_id: string | null;
+  creado_por: string;
+  usa_qr: boolean;
+  qr_abierto_por: string | null;
+  hora_pinche: Date | null;
+  estado: EstadoEvento;
+  es_retroactivo: boolean;
+  notas: string | null;
+};
+
+export type Invitacion = {
+  user_id: string;
+  rsvp: Respuesta | null;
+  respondido_at: Date | null;
+};
+
+export type CambioRsvp = {
+  user_id: string;
+  de: Respuesta | null;
+  a: Respuesta;
+  at: Date;
+};
+
+export type Configuracion = {
+  nombre_grupo: string;
+  tolerancia_min: number;
+  umbral_salida_min: number;
+  horas_aviso_pinche: number;
+  horas_ultimo_momento: number;
+};
+
+export function nombreCorto(u: Pick<Usuario, "nombre" | "apodo">): string {
+  return u.apodo?.trim() || u.nombre;
+}

@@ -1,0 +1,211 @@
+"use client";
+
+import { startTransition, useActionState, useState } from "react";
+import { guardarEvento, type EstadoForm } from "@/app/acciones/eventos";
+import { Avatar } from "./Avatar";
+import { Etiqueta, Mensaje, clasesBoton } from "./ui";
+import { nombreCorto, type TipoEvento, type Usuario } from "@/lib/tipos";
+
+export type ValoresEvento = {
+  id?: string;
+  tipo: TipoEvento;
+  anfitrion_id: string | null;
+  subtipo: string | null;
+  titulo: string | null;
+  lugar: string | null;
+  fecha: string;
+  hora: string;
+  fecha_fin: string | null;
+  usa_qr: boolean;
+  notas: string | null;
+  invitados: string[];
+  cumpleaneros: string[];
+};
+
+const TIPOS: { valor: TipoEvento; texto: string; emoji: string; ayuda: string }[] = [
+  { valor: "casa", texto: "En casa", emoji: "🏠", ayuda: "Alguien pone casa" },
+  { valor: "cena", texto: "Cena afuera", emoji: "🍽️", ayuda: "Resto, bar o donde sea" },
+  { valor: "especial", texto: "Especial", emoji: "🎉", ayuda: "Viaje, recital, partido…" },
+];
+
+const SUBTIPOS = ["salida", "viaje", "recital", "partido", "otro"];
+
+function ChipsPersonas({ nombre, personas, marcadas }: { nombre: string; personas: Usuario[]; marcadas: string[] }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {personas.map((p) => (
+        <label
+          key={p.id}
+          className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-linea bg-hoja py-1 pr-3.5 pl-1 font-semibold has-checked:border-tinta has-checked:bg-tinta has-checked:text-white has-focus-visible:ring-3 has-focus-visible:ring-tinta/40"
+        >
+          <input type="checkbox" name={nombre} value={p.id} defaultChecked={marcadas.includes(p.id)} className="sr-only" />
+          <Avatar persona={p} tamanio="sm" />
+          {nombreCorto(p)}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+export function FormEvento({
+  valores,
+  personas,
+  textoBoton,
+}: {
+  valores: ValoresEvento;
+  personas: Usuario[];
+  textoBoton: string;
+}) {
+  const [estado, enviar, pendiente] = useActionState<EstadoForm, FormData>(guardarEvento, null);
+  const [tipo, setTipo] = useState<TipoEvento>(valores.tipo);
+
+  return (
+    <form
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        const fd = new FormData(ev.currentTarget);
+        startTransition(() => enviar(fd));
+      }}
+      className="space-y-6"
+    >
+      {valores.id && <input type="hidden" name="id" value={valores.id} />}
+
+      <fieldset>
+        <legend className="mb-2 text-sm font-bold">¿Qué es?</legend>
+        <div className="grid grid-cols-3 gap-2">
+          {TIPOS.map((t) => (
+            <label
+              key={t.valor}
+              className="flex cursor-pointer flex-col items-center rounded-2xl border-2 border-linea bg-hoja px-1 py-3 text-center has-checked:border-tinta has-checked:bg-tinta-50 has-focus-visible:ring-3 has-focus-visible:ring-tinta/40"
+            >
+              <input
+                type="radio"
+                name="tipo"
+                value={t.valor}
+                checked={tipo === t.valor}
+                onChange={() => setTipo(t.valor)}
+                className="sr-only"
+              />
+              <span className="text-2xl" aria-hidden>
+                {t.emoji}
+              </span>
+              <span className="mt-1 text-sm leading-tight font-bold">{t.texto}</span>
+              <span className="mt-0.5 text-[0.7rem] leading-tight text-apagado">{t.ayuda}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {tipo === "casa" && (
+        <div>
+          <Etiqueta htmlFor="anfitrion_id">¿Quién pone casa?</Etiqueta>
+          <select id="anfitrion_id" name="anfitrion_id" defaultValue={valores.anfitrion_id ?? ""} className="campo" required>
+            {personas.map((p) => (
+              <option key={p.id} value={p.id}>
+                {nombreCorto(p)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {tipo === "especial" && (
+        <div>
+          <Etiqueta htmlFor="subtipo">¿De qué se trata?</Etiqueta>
+          <input
+            id="subtipo"
+            name="subtipo"
+            list="subtipos"
+            defaultValue={valores.subtipo ?? ""}
+            placeholder="salida, viaje, recital, partido…"
+            className="campo"
+            maxLength={30}
+            autoComplete="off"
+          />
+          <datalist id="subtipos">
+            {SUBTIPOS.map((s) => (
+              <option key={s} value={s} />
+            ))}
+          </datalist>
+        </div>
+      )}
+
+      <div>
+        <Etiqueta htmlFor="titulo" ayuda="Opcional. Si lo dejás vacío se arma solo, por ejemplo “Juntada en lo de Juan”.">
+          Título
+        </Etiqueta>
+        <input id="titulo" name="titulo" defaultValue={valores.titulo ?? ""} className="campo" maxLength={60} autoComplete="off" />
+      </div>
+
+      <div>
+        <Etiqueta htmlFor="lugar" ayuda={tipo === "casa" ? "Opcional: la dirección, por si alguien no la sabe." : undefined}>
+          {tipo === "cena" ? "¿Dónde?" : "Lugar"}
+        </Etiqueta>
+        <input
+          id="lugar"
+          name="lugar"
+          defaultValue={valores.lugar ?? ""}
+          className="campo"
+          maxLength={80}
+          required={tipo === "cena"}
+          autoComplete="off"
+        />
+      </div>
+
+      <div className="grid grid-cols-[1fr_8rem] gap-3">
+        <div>
+          <Etiqueta htmlFor="fecha">Día</Etiqueta>
+          <input id="fecha" name="fecha" type="date" required defaultValue={valores.fecha} className="campo" />
+        </div>
+        <div>
+          <Etiqueta htmlFor="hora">{tipo === "casa" ? "Llegada" : "Hora"}</Etiqueta>
+          <input id="hora" name="hora" type="time" required defaultValue={valores.hora} className="campo" />
+        </div>
+      </div>
+
+      {tipo === "especial" && (
+        <>
+          <div>
+            <Etiqueta htmlFor="fecha_fin" ayuda="Solo si dura varios días, como un viaje.">
+              Hasta el día
+            </Etiqueta>
+            <input id="fecha_fin" name="fecha_fin" type="date" defaultValue={valores.fecha_fin ?? ""} className="campo" />
+          </div>
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-linea bg-hoja p-3">
+            <input type="checkbox" name="usa_qr" defaultChecked={valores.usa_qr} className="mt-1 size-5 accent-tinta" />
+            <span>
+              <span className="block font-bold">Registrar llegadas con QR</span>
+              <span className="block text-sm text-apagado">
+                Si no, solo se anota quién fue y quién no (ideal para viajes).
+              </span>
+            </span>
+          </label>
+        </>
+      )}
+
+      <fieldset>
+        <legend className="mb-1 text-sm font-bold">¿Se festeja algún cumple?</legend>
+        <p className="mb-2 text-xs text-apagado">Tocá a quién. Si nadie, dejalo así.</p>
+        <ChipsPersonas nombre="cumpleaneros" personas={personas} marcadas={valores.cumpleaneros} />
+      </fieldset>
+
+      <fieldset>
+        <legend className="mb-1 text-sm font-bold">Invitados</legend>
+        <p className="mb-2 text-xs text-apagado">Por defecto, todos. El anfitrión y los cumpleañeros siempre quedan invitados.</p>
+        <ChipsPersonas nombre="invitados" personas={personas} marcadas={valores.invitados} />
+      </fieldset>
+
+      <div>
+        <Etiqueta htmlFor="notas" ayuda="Opcional: qué llevar, si hay que poner plata, etc.">
+          Notas
+        </Etiqueta>
+        <textarea id="notas" name="notas" rows={3} maxLength={300} defaultValue={valores.notas ?? ""} className="campo" />
+      </div>
+
+      {estado?.error && <Mensaje tipo="error">{estado.error}</Mensaje>}
+      <button type="submit" disabled={pendiente} className={`${clasesBoton.primario} w-full`}>
+        {pendiente ? "Guardando…" : textoBoton}
+      </button>
+    </form>
+  );
+}
