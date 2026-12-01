@@ -26,7 +26,12 @@ export default function PaginaAsistencia({ params }: Props) {
   );
 }
 
-const CAMPO: Record<string, string> = { llegada: "llegada", salida: "salida", fue: "si fue", hora_pinche: "hora de pinche" };
+const CAMPO: Record<string, string> = {
+  llegada: "llegada",
+  salida: "salida",
+  fue: "si fue",
+  hora_pinche: "hora de pinche",
+};
 
 function textoCambio(valor: string | null): string {
   if (!valor) return "vacío";
@@ -51,15 +56,70 @@ async function Contenido({ params }: Props) {
   // Si todavía no se cargó nada en un evento sin QR, se arranca con todos marcados
   // (en las pasadas) o con los que dijeron que iban: después se desmarca al que faltó.
   const sinCargar = !evento.usa_qr && evento.asistencias.filter((a) => a.user_id !== evento.anfitrion_id).length === 0;
-  const ids = [...new Set([...(evento.anfitrion_id ? [evento.anfitrion_id] : []), ...evento.invitaciones.map((i) => i.user_id), ...asistencia.keys()])];
+  const ids = [
+    ...new Set([
+      ...(evento.anfitrion_id ? [evento.anfitrion_id] : []),
+      ...evento.invitaciones.map((i) => i.user_id),
+      ...asistencia.keys(),
+    ]),
+  ];
   const filas = ids
     .map((uid) => mapa.get(uid))
     .filter((u): u is Usuario => !!u)
-    .sort((a, b) => (a.id === evento.anfitrion_id ? -1 : b.id === evento.anfitrion_id ? 1 : nombreCorto(a).localeCompare(nombreCorto(b))));
+    .sort((a, b) =>
+      a.id === evento.anfitrion_id
+        ? -1
+        : b.id === evento.anfitrion_id
+          ? 1
+          : nombreCorto(a).localeCompare(nombreCorto(b)),
+    );
+
+  // Personas activas que no figuran en el evento (por ejemplo, alguien que se sumó al grupo después)
+  const enLista = new Set(ids);
+  const otros = usuarios
+    .filter((u) => u.activo && !enLista.has(u.id))
+    .sort((a, b) => nombreCorto(a).localeCompare(nombreCorto(b)));
+
+  const fila = (u: Usuario, invitado: boolean) => {
+    const a = asistencia.get(u.id);
+    const esAnfitrion = u.id === evento.anfitrion_id;
+    const fue = esAnfitrion || !!a || (invitado && sinCargar && (evento.es_retroactivo || rsvp.get(u.id) === "voy"));
+    return (
+      <li key={u.id} className="px-4 py-3">
+        <input type="hidden" name="persona" value={u.id} />
+        <label className="flex cursor-pointer items-center gap-3">
+          <input
+            type="checkbox"
+            name={`fue_${u.id}`}
+            defaultChecked={fue}
+            disabled={esAnfitrion}
+            className="size-5 accent-tinta"
+          />
+          {esAnfitrion && <input type="hidden" name={`fue_${u.id}`} value="on" />}
+          <Avatar persona={u} tamanio="sm" />
+          <span className="flex-1 font-bold">
+            {nombreCorto(u)}
+            {a?.editado_manual && <span title="Corregido a mano"> ✏️</span>}
+          </span>
+          {esAnfitrion && <span className="text-sm text-apagado">pone casa</span>}
+        </label>
+        {conHorarios && !esAnfitrion && (
+          <Horarios
+            plegado={evento.es_retroactivo && !a?.llegada && !a?.salida}
+            uid={u.id}
+            llegada={a?.llegada ? hora(a.llegada) : ""}
+            salida={a?.salida ? hora(a.salida) : ""}
+          />
+        )}
+      </li>
+    );
+  };
 
   return (
     <>
-      <Titulo volver={{ href: `/e/${id}`, texto: "Volver" }}>{evento.es_retroactivo && abierto ? "¿Quién fue?" : "Asistencia"}</Titulo>
+      <Titulo volver={{ href: `/e/${id}`, texto: "Volver" }}>
+        {evento.es_retroactivo && abierto ? "¿Quién fue?" : "Asistencia"}
+      </Titulo>
       <p className="-mt-3 mb-5 text-apagado first-letter:uppercase">
         {titulo(evento, mapa)}, {diaCorto(evento.hora_citada)} a las {hora(evento.hora_citada)}.{" "}
         {evento.es_retroactivo
@@ -72,56 +132,45 @@ async function Contenido({ params }: Props) {
       <FormConAccion accion={guardarAsistencia} textoBoton={abierto ? "Guardar" : "Guardar cambios"}>
         <input type="hidden" name="id" value={id} />
         <Hoja>
-          <ul className="divide-y divide-linea">
-            {filas.map((u) => {
-              const a = asistencia.get(u.id);
-              const esAnfitrion = u.id === evento.anfitrion_id;
-              const fue = esAnfitrion || !!a || (sinCargar && (evento.es_retroactivo || rsvp.get(u.id) === "voy"));
-              return (
-                <li key={u.id} className="px-4 py-3">
-                  <input type="hidden" name="persona" value={u.id} />
-                  <label className="flex cursor-pointer items-center gap-3">
-                    <input
-                      type="checkbox"
-                      name={`fue_${u.id}`}
-                      defaultChecked={fue}
-                      disabled={esAnfitrion}
-                      className="size-5 accent-tinta"
-                    />
-                    {esAnfitrion && <input type="hidden" name={`fue_${u.id}`} value="on" />}
-                    <Avatar persona={u} tamanio="sm" />
-                    <span className="flex-1 font-bold">
-                      {nombreCorto(u)}
-                      {a?.editado_manual && <span title="Corregido a mano"> ✏️</span>}
-                    </span>
-                    {esAnfitrion && <span className="text-sm text-apagado">pone casa</span>}
-                  </label>
-                  {conHorarios && !esAnfitrion && (
-                    <Horarios
-                      plegado={evento.es_retroactivo && !a?.llegada && !a?.salida}
-                      uid={u.id}
-                      llegada={a?.llegada ? hora(a.llegada) : ""}
-                      salida={a?.salida ? hora(a.salida) : ""}
-                    />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <ul className="divide-y divide-linea">{filas.map((u) => fila(u, true))}</ul>
         </Hoja>
+
+        {otros.length > 0 && (
+          <div>
+            <h2 className="mb-1 text-sm font-bold">No estaban invitados</h2>
+            <p className="mb-2 text-xs text-apagado">
+              Si alguien fue igual (o se sumó al grupo después), tildalo y queda como invitado.
+            </p>
+            <Hoja>
+              <ul className="divide-y divide-linea">{otros.map((u) => fila(u, false))}</ul>
+            </Hoja>
+          </div>
+        )}
 
         {conHorarios && (
           <div>
             <Etiqueta htmlFor="pinche" ayuda="Las horas después de medianoche se toman como del día siguiente.">
               Hora en que pinchó
             </Etiqueta>
-            <input id="pinche" name="pinche" type="time" defaultValue={evento.hora_pinche ? hora(evento.hora_pinche) : ""} className="campo w-40" />
+            <input
+              id="pinche"
+              name="pinche"
+              type="time"
+              defaultValue={evento.hora_pinche ? hora(evento.hora_pinche) : ""}
+              className="campo w-40"
+            />
           </div>
         )}
 
         {abierto && (
           <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-linea bg-hoja p-3">
-            <input type="checkbox" name="cerrar" value="1" defaultChecked={evento.es_retroactivo || !evento.usa_qr} className="mt-1 size-5 accent-tinta" />
+            <input
+              type="checkbox"
+              name="cerrar"
+              value="1"
+              defaultChecked={evento.es_retroactivo || !evento.usa_qr}
+              className="mt-1 size-5 accent-tinta"
+            />
             <span>
               <span className="block font-bold">Cerrar la juntada al guardar</span>
               <span className="block text-sm text-apagado">Recién ahí cuenta para la tabla y los números.</span>
@@ -173,7 +222,17 @@ async function Contenido({ params }: Props) {
   );
 }
 
-function Horarios({ plegado, uid, llegada, salida }: { plegado: boolean; uid: string; llegada: string; salida: string }) {
+function Horarios({
+  plegado,
+  uid,
+  llegada,
+  salida,
+}: {
+  plegado: boolean;
+  uid: string;
+  llegada: string;
+  salida: string;
+}) {
   const campos = (
     <div className="mt-2 grid grid-cols-2 gap-2 pl-8">
       <label className="text-xs text-apagado">
@@ -189,7 +248,9 @@ function Horarios({ plegado, uid, llegada, salida }: { plegado: boolean; uid: st
   if (!plegado) return campos;
   return (
     <details className="mt-1 pl-8">
-      <summary className="min-h-8 cursor-pointer text-xs font-semibold text-tinta">Agregar horarios aproximados</summary>
+      <summary className="min-h-8 cursor-pointer text-xs font-semibold text-tinta">
+        Agregar horarios aproximados
+      </summary>
       <div className="-ml-8">{campos}</div>
     </details>
   );

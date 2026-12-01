@@ -284,9 +284,9 @@ async function Contenido({ params, searchParams }: Props) {
 
       {gestiono && (
         <section className="mt-8 space-y-3 border-t border-linea pt-6">
-          {vigente && (
+          {evento.estado !== "cancelado" && (
             <Link href={`/e/${evento.id}/editar`} className={`${clasesBoton.secundario} w-full`}>
-              Editar
+              {vigente ? "Editar" : "Editar datos o invitados"}
             </Link>
           )}
           {vigente && (
