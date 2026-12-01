@@ -29,6 +29,18 @@ const ITEMS = [
     icono: <path d="M6 20V13M12 20V6M18 20v-9M3.5 20.5h17" />,
   },
   {
+    href: "/cuentas",
+    etiqueta: "Cuentas",
+    activo: (p: string) => p.startsWith("/cuentas"),
+    icono: (
+      <>
+        <rect x="3" y="6.5" width="18" height="11" rx="2" />
+        <circle cx="12" cy="12" r="2.6" />
+        <path d="M6.5 9.5v.01M17.5 14.5v.01" />
+      </>
+    ),
+  },
+  {
     href: "/perfil",
     etiqueta: "Vos",
     activo: (p: string) => p.startsWith("/perfil") || p.startsWith("/admin"),
@@ -60,7 +72,7 @@ function Barra({ pathname }: { pathname: string }) {
       aria-label="Secciones"
       className="fixed inset-x-0 bottom-0 z-20 border-t border-linea bg-hoja/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
     >
-      <ul className="mx-auto grid max-w-md grid-cols-4">
+      <ul className="mx-auto grid max-w-md grid-cols-5">
         {ITEMS.map((item) => {
           const activo = item.activo(pathname);
           return (
@@ -72,7 +84,7 @@ function Barra({ pathname }: { pathname: string }) {
                   activo ? "text-tinta" : "text-apagado"
                 }`}
               >
-                {activo && <span className="absolute inset-x-6 top-0 h-[3px] rounded-b bg-tinta" />}
+                {activo && <span className="absolute inset-x-4 top-0 h-[3px] rounded-b bg-tinta" />}
                 <svg
                   viewBox="0 0 24 24"
                   className="size-6"

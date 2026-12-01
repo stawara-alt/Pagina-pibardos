@@ -1,6 +1,6 @@
 # Juntadas
 
-App web para registrar las juntadas de un grupo de amigos: quién pone casa, quién confirma, quién va, a qué hora llega y se va cada uno, y cuándo pincha. Con eso arma estadísticas del año. Se usa desde el celular y se puede instalar como app.
+App web para registrar las juntadas de un grupo de amigos: quién pone casa, quién confirma, quién va, a qué hora llega y se va cada uno, y cuándo pincha. Con eso arma estadísticas del año. También lleva las **cuentas compartidas** (como Splitwise): quién pagó qué y quién le debe a quién. Se usa desde el celular y se puede instalar como app.
 
 **Sirve para muchos grupos.** Cada grupo tiene un código para entrar (el de los Pibardos es **TS**) y ve solo sus personas, juntadas y números. Cualquiera puede crear un grupo nuevo desde la pantalla de entrada.
 
@@ -104,7 +104,21 @@ Cada vez que se suben cambios a GitHub, Vercel publica la versión nueva solo, e
 
 **iPhone:** la cámara abre el link del QR en Safari. Si alguien nunca entró a la app desde Safari, la primera vez le va a pedir el PIN (después queda guardado un año). La llegada se registra igual con la hora del escaneo, aunque tarde en poner el PIN.
 
+## Cuentas compartidas
+
+Funciona como Splitwise, dentro de la app (sección **Cuentas** abajo, o **+ Agregar gasto** en cada juntada).
+
+1. **Cargar un gasto:** qué se pagó, cuánto, quién pagó y entre quiénes. Si es de una juntada, se marcan solos los que fueron. Se divide en partes iguales (en pesos redondos, sin centavos) o con un monto distinto para cada uno; en ese caso la app avisa si no da justo.
+2. **Para quedar a mano:** la app junta todas las deudas y propone la menor cantidad de transferencias (si Tomi le debe a Juan y Juan le debe a Facu, Tomi le paga directo a Facu).
+3. **Pagar:** el que debe ve el alias del otro (con botón **Copiar**) y, cuando transfiere, toca **Ya le pagué**. El que cobra puede tocar **Ya me pagó** o **Recordarle por WhatsApp**. Si fue una parte nomás, se cambia el monto. **Anotar otro pago** sirve para pagos sueltos ("Yo le pagué a…" / "Me pagaron").
+4. **Tu alias:** cada uno carga el suyo al final de Cuentas (Mercado Pago, Ualá, banco…).
+5. Un gasto lo editan o borran quien lo cargó, quien pagó o un admin. Un pago lo anotan o deshacen los dos involucrados o un admin. En el Inicio aparece cuánto debés o te deben.
+
+Las tablas nuevas se crean solas la primera vez que se abre la app: no hay que tocar Supabase.
+
 ## Cosas para saber
+
+**Salir.** Arriba de todo dice **Juntadas**: al tocarlo se cierra la sesión y vuelve a la pantalla principal (¿Cuál es tu grupo?). A la derecha está el nombre del grupo y tu foto, que lleva a tu perfil.
 
 **Supabase gratis pausa la base si no se usa.** Si pasa una semana sin actividad, Supabase la pone en pausa. Para evitarlo, Vercel llama una vez por día a `/api/keepalive`, que hace una consulta mínima (está configurado en `vercel.json`). Si igual se pausa, entrá a Supabase y tocá **Resume project**: los datos no se pierden.
 
@@ -114,9 +128,14 @@ Cada vez que se suben cambios a GitHub, Vercel publica la versión nueva solo, e
 
 **Teléfonos.** Van en el formato de wa.me: 549 + característica sin el 0 + número sin el 15. Ej: `11 15 2345-6789` se carga como `5491123456789`. La app acepta varias formas de escribirlo y lo corrige sola.
 
-**Si alguien se olvida el PIN:** el admin se lo cambia desde **Vos → Admin → (la persona) → Cambiarle el PIN**. Después de 5 intentos fallidos, la cuenta se bloquea 15 minutos.
+**Si alguien se olvida el PIN:**
+1. En la pantalla del PIN toca **Me olvidé el PIN** → **Pedírselo por WhatsApp**. Se arma un mensaje para el admin con un link directo.
+2. El admin abre el link, pone un PIN nuevo en el recuadro "se olvidó el PIN" y se lo pasa.
+3. Con ese PIN entra (y si quiere lo cambia desde **Vos**). Poner un PIN nuevo también desbloquea la cuenta si quedó bloqueada (se bloquea 15 minutos después de 5 intentos mal).
 
-**Si el admin se olvida su PIN:** en Supabase, SQL Editor, corré esto cambiando el nombre y el código del grupo. Deja el PIN en `0000`:
+También se puede hacer a mano: **Vos → Admin → (la persona) → Cambiarle el PIN**. Conviene que cada grupo tenga **al menos dos admins**, así si uno se olvida el suyo el otro se lo cambia (la app avisa en Admin cuando hay uno solo).
+
+**Si el único admin se olvida su PIN:** en Supabase, SQL Editor, corré esto cambiando el nombre y el código del grupo. Deja el PIN en `0000`:
 
 ```sql
 update users
@@ -143,6 +162,7 @@ npm run seed -- --forzar     # BORRA TODO y vuelve a cargar los datos de prueba
 
 - **Stack:** Next.js 16 (App Router, Cache Components), TypeScript, Tailwind 4, Postgres (Supabase) con [`postgres`](https://github.com/porsager/postgres) v4, sesiones firmadas con `jose`.
 - **Fechas:** todo `timestamptz` en UTC. Toda conversión a hora argentina pasa por `src/lib/time.ts`. Los tests corren con `TZ=Asia/Tokyo` a propósito, para garantizar que nada dependa de la zona de la máquina.
+- **Cuentas:** tablas `gastos`, `gasto_partes` y `pagos`, montos en centavos (`bigint`). Los cálculos (repartir, saldos, simplificar deudas, leer montos escritos a mano) están en `src/lib/cuentas.ts`, con tests.
 - **Grupos:** tabla `grupos` (código, nombre y configuración); `users` y `events` tienen `grupo_id`, y todo lo demás cuelga de ellos. Las funciones de `src/lib/datos/` reciben el `grupoId` del usuario de la sesión. La cookie `pib_grupo` recuerda el grupo en la pantalla de entrada. `asegurarEsquema()` en `src/lib/db.ts` migra sola una base vieja (sin grupos) al grupo `TS`.
 - **Puntos de la tabla general:** se ajustan en `src/lib/calculos/puntos.ts` (constante `PUNTOS`). Las reglas por persona y evento (tardanza, irse antes, plantones…) están en `src/lib/calculos/reglas.ts` y las estadísticas (por persona, premios, asistencia por mes, mapa de calor) en `src/lib/calculos/estadisticas.ts`, todo con tests.
 - **Estructura:**

@@ -183,3 +183,18 @@ export async function guardarConfig(_prev: EstadoForm, fd: FormData): Promise<Es
   refresh();
   return { ok: "Configuración guardada." };
 }
+
+/** Solo el PIN, para cuando alguien se lo olvidó (el admin llega desde el WhatsApp que le mandaron). */
+export async function ponerPinNuevo(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
+  const admin = await requerirAdmin();
+  const id = String(fd.get("id") ?? "");
+  const persona = esUuid(id) ? await usuarioPorId(id, admin.grupo_id) : null;
+  if (!persona) return { error: "Esa persona no es del grupo." };
+  const pin = String(fd.get("pin") ?? "");
+  const p = esquemaPin.safeParse(pin);
+  if (!p.success) return { error: primerError(p.error) };
+  if (pin !== fd.get("pin2")) return { error: "Los dos PIN no coinciden." };
+  await cambiarPin(id, pin);
+  await registrarAuditoria(sql, { actor_id: admin.id, accion: "cambiar_pin", user_id: id });
+  return { ok: "Listo. Pasale el PIN nuevo por WhatsApp: ya puede entrar (y si quiere, lo cambia desde Vos)." };
+}

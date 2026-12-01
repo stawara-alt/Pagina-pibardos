@@ -6,6 +6,7 @@ import { leerCookieGrupo, usuarioActual } from "@/lib/auth";
 import { grupoDeEvento, grupoPorCodigo, type GrupoPublico } from "@/lib/datos/grupos";
 import { listarUsuarios } from "@/lib/datos/usuarios";
 import { rutaSegura } from "@/lib/rutas";
+import { urlBase } from "@/lib/url";
 import { EntrarConCodigo } from "./EntrarConCodigo";
 import { FormLogin } from "./FormLogin";
 
@@ -40,8 +41,9 @@ async function Contenido({ searchParams }: Props) {
 
   if (!grupo) return <EntrarConCodigo next={destino} codigoInvalido={error === "codigo"} />;
 
-  const usuarios = await listarUsuarios(grupo.id);
+  const [usuarios, base] = await Promise.all([listarUsuarios(grupo.id), urlBase()]);
   // Solo lo necesario para la lista: nada de teléfonos ni cumpleaños para quien no entró.
   const personas = usuarios.map(({ id, nombre, apodo, color, foto_version }) => ({ id, nombre, apodo, color, foto_version }));
-  return <FormLogin personas={personas} next={destino} grupo={grupo.nombre} codigo={grupo.codigo} />;
+  const admins = usuarios.filter((u) => u.rol === "admin").map((u) => u.id);
+  return <FormLogin personas={personas} admins={admins} base={base} next={destino} grupo={grupo.nombre} codigo={grupo.codigo} />;
 }

@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import postgres from "postgres";
 import { TZDate } from "@date-fns/tz";
+import { calcularSaldos, repartirIgual, simplificarDeudas, type GastoParaSaldos } from "../src/lib/cuentas";
 
 const TZ = "America/Argentina/Buenos_Aires";
 const url = process.env.DATABASE_URL;
@@ -112,6 +113,8 @@ async function main() {
 
   await sql.begin(async (tx) => {
     if (forzar) {
+      const conCuentas = (await tx<{ t: string | null }[]>`select to_regclass('public.pagos')::text as t`)[0].t;
+      if (conCuentas) await tx`truncate pagos, gasto_partes, gastos restart identity cascade`;
       await tx`truncate audit_log, attendance, rsvp_history, invitations, event_birthdays, events, users, grupos restart identity cascade`;
     }
     const [{ id: grupoId }] = await tx<{ id: string }[]>`
@@ -233,10 +236,68 @@ async function main() {
 
     for (const p of PASADAS) await crear(p, true);
     for (const p of FUTURAS) await crear(p, false);
+
+    // Cuentas compartidas (si la base ya tiene las tablas: las crea la app al abrirse)
+    const conCuentas = (await tx<{ t: string | null }[]>`select to_regclass('public.pagos')::text as t`)[0].t;
+    if (conCuentas) {
+      await tx`update users set alias_pago = 'juan.perez.mp' where id = ${ids[0]}`;
+      await tx`update users set alias_pago = 'facu.lopez.uala' where id = ${ids[2]}`;
+      await tx`update users set alias_pago = 'sofi.fer.mp' where id = ${ids[5]}`;
+      const pasadas = await tx<{ id: string; tipo: string; subtipo: string | null; anfitrion_id: string | null; fecha: string; fueron: string[] }[]>`
+        select e.id, e.tipo, e.subtipo, e.anfitrion_id,
+          to_char(e.hora_citada at time zone ${TZ}, 'YYYY-MM-DD') as fecha,
+          array_agg(a.user_id::text order by a.user_id) as fueron
+        from events e join attendance a on a.event_id = e.id
+        where e.grupo_id = ${grupoId} and e.estado = 'pinchado'
+        group by e.id order by e.hora_citada
+      `;
+      const cargados: GastoParaSaldos[] = [];
+      const gasto = async (ev: (typeof pasadas)[number], descripcion: string, pesos: number, pagador: string) => {
+        const monto = Math.round(pesos / 100) * 100 * 100; // redondeado a $100, en centavos
+        const partes = repartirIgual(monto, ev.fueron);
+        const [{ id }] = await tx<{ id: string }[]>`
+          insert into gastos (grupo_id, event_id, descripcion, monto, pagado_por, fecha, creado_por)
+          values (${grupoId}, ${ev.id}, ${descripcion}, ${monto}, ${pagador}, ${ev.fecha}, ${pagador})
+          returning id
+        `;
+        await tx`
+          insert into gasto_partes (gasto_id, user_id, monto)
+          select ${id}, unnest(${partes.map((p) => p.user_id)}::uuid[]), unnest(${partes.map((p) => p.monto)}::bigint[])
+        `;
+        cargados.push({ pagado_por: pagador, monto, partes });
+      };
+      const viajes = pasadas.filter((e) => e.subtipo === "viaje" || e.subtipo === "escapada");
+      const recientes = pasadas.slice(-8);
+      for (const ev of [...new Set([...viajes, ...recientes])]) {
+        const alguien = () => ev.fueron[Math.floor(azar() * ev.fueron.length)];
+        if (ev.subtipo === "viaje" || ev.subtipo === "escapada") {
+          await gasto(ev, "Alojamiento", ev.fueron.length * 65_000, alguien());
+          await gasto(ev, "Nafta y peajes", 88_000, alguien());
+          await gasto(ev, "Súper", 110_000 + azar() * 60_000, alguien());
+        } else if (ev.tipo === "casa") {
+          const anfitrion = ev.anfitrion_id && ev.fueron.includes(ev.anfitrion_id) ? ev.anfitrion_id : alguien();
+          await gasto(ev, "Pizzas", ev.fueron.length * (6_000 + azar() * 3_000), anfitrion);
+          if (azar() < 0.7) await gasto(ev, azar() < 0.5 ? "Birra y fernet" : "Hielo y gaseosas", 18_000 + azar() * 35_000, alguien());
+        }
+      }
+      // Algunos ya saldaron lo suyo
+      const deudas = simplificarDeudas(calcularSaldos(cargados, []));
+      for (const d of deudas.slice(0, 2)) {
+        await tx`
+          insert into pagos (grupo_id, de, a, monto, creado_por, at)
+          values (${grupoId}, ${d.de}, ${d.a}, ${d.monto}, ${d.de}, ${new Date(ahora.getTime() - 3 * 24 * 3600_000)})
+        `;
+      }
+    }
   });
 
   const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from events`;
-  console.log(`Listo: grupo TS con ${PERSONAS.length} personas y ${n} eventos. PIN de todos: 1234 (Juan es admin).`);
+  const conCuentas = (await sql<{ t: string | null }[]>`select to_regclass('public.gastos')::text as t`)[0].t;
+  const g = conCuentas ? (await sql<{ g: number }[]>`select count(*)::int as g from gastos`)[0].g : 0;
+  console.log(
+    `Listo: grupo TS con ${PERSONAS.length} personas, ${n} eventos y ${g} gastos. PIN de todos: 1234 (Juan es admin).` +
+      (conCuentas ? "" : "\nOjo: la base todavía no tiene las tablas de cuentas. Abrí la app una vez y volvé a correr el seed."),
+  );
   await sql.end();
 }
 

@@ -47,6 +47,7 @@ async function Contenido() {
     urlBase(),
   ]);
   const linkGrupo = `${base}/g/${config.codigo}`;
+  const adminsActivos = personas.filter((p) => p.activo && p.rol === "admin").length;
   const invitacion = `Sumate a la app de juntadas de ${config.nombre_grupo} 🍻\nEntrá acá: ${linkGrupo}\n(o escribí el código ${config.codigo})`;
 
   return (
@@ -74,6 +75,12 @@ async function Contenido() {
       >
         Personas ({personas.filter((p) => p.activo).length})
       </Subtitulo>
+      {adminsActivos === 1 && (
+        <p className="mb-3 rounded-xl border border-talvez/40 bg-talvez-50 px-4 py-3 text-sm">
+          <strong>Sos el único admin.</strong> Si te olvidás el PIN, nadie te lo puede cambiar desde la app. Conviene que haya otro: entrá a
+          una persona y marcá &ldquo;Admin&rdquo;.
+        </p>
+      )}
       <Hoja>
         <ul className="divide-y divide-linea">
           {personas.map((p) => (

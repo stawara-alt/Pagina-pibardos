@@ -51,6 +51,7 @@ create table users (
   foto              bytea,                    -- foto de perfil (JPEG chico, se achica en el celular)
   foto_tipo         text,
   foto_version      int not null default 0,   -- cambia con cada foto nueva (para el caché)
+  alias_pago        text,                     -- alias o CBU para que le transfieran
   creado_at         timestamptz not null default now(),
   constraint telefono_formato check (telefono is null or telefono ~ '^549[0-9]{10}$')
 );
@@ -145,6 +146,45 @@ create table audit_log (
 );
 create index audit_log_event_idx on audit_log (event_id);
 
+-- ---------------------------------------------------------------------
+-- Cuentas compartidas (como Splitwise). Montos en CENTAVOS.
+create table gastos (
+  id             uuid primary key default gen_random_uuid(),
+  grupo_id       uuid not null references grupos(id) on delete cascade,
+  event_id       uuid references events(id) on delete set null,   -- la juntada, si es de una
+  descripcion    text not null,
+  monto          bigint not null check (monto > 0),
+  pagado_por     uuid not null references users(id),
+  fecha          date not null,
+  creado_por     uuid not null references users(id),
+  creado_at      timestamptz not null default now(),
+  actualizado_at timestamptz not null default now()
+);
+create index gastos_grupo_idx on gastos (grupo_id, fecha desc);
+create index gastos_evento_idx on gastos (event_id);
+
+-- Cuánto le toca a cada uno de un gasto (la suma da el monto del gasto)
+create table gasto_partes (
+  gasto_id uuid not null references gastos(id) on delete cascade,
+  user_id  uuid not null references users(id),
+  monto    bigint not null check (monto >= 0),
+  primary key (gasto_id, user_id)
+);
+create index gasto_partes_user_idx on gasto_partes (user_id);
+
+-- Pagos para saldar deudas ("Ya le pagué")
+create table pagos (
+  id         uuid primary key default gen_random_uuid(),
+  grupo_id   uuid not null references grupos(id) on delete cascade,
+  de         uuid not null references users(id),
+  a          uuid not null references users(id),
+  monto      bigint not null check (monto > 0),
+  creado_por uuid not null references users(id),
+  at         timestamptz not null default now(),
+  constraint pago_entre_distintos check (de <> a)
+);
+create index pagos_grupo_idx on pagos (grupo_id, at desc);
+
 
 -- ---------------------------------------------------------------------
 -- Seguridad: la app accede a la base SOLO desde el servidor.
@@ -160,6 +200,9 @@ alter table invitations     enable row level security;
 alter table rsvp_history    enable row level security;
 alter table attendance      enable row level security;
 alter table audit_log       enable row level security;
+alter table gastos          enable row level security;
+alter table gasto_partes    enable row level security;
+alter table pagos           enable row level security;
 
 do $$
 begin

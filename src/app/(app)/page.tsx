@@ -5,7 +5,9 @@ import { Palitos } from "@/components/Palitos";
 import { RsvpBotones } from "@/components/RsvpBotones";
 import { Cargando, Hoja, Subtitulo, clasesBoton } from "@/components/ui";
 import { requerirUsuario } from "@/lib/auth";
+import { formatearPesos } from "@/lib/cuentas";
 import { obtenerConfiguracion } from "@/lib/datos/configuracion";
+import { resumenCuentas } from "@/lib/datos/cuentas";
 import { proximoEventoPara, type EventoResumen } from "@/lib/datos/eventos";
 import { eventosSinCerrar } from "@/lib/datos/asistencia";
 import { puedeCorregir, puedePinchar } from "@/lib/asistencia";
@@ -27,11 +29,13 @@ export default function Inicio() {
 async function Contenido() {
   const yo = await requerirUsuario();
   const config = await obtenerConfiguracion(yo.grupo_id);
-  const [proximo, usuarios, abiertas] = await Promise.all([
+  const [proximo, usuarios, abiertas, cuentas] = await Promise.all([
     proximoEventoPara(yo.grupo_id, yo.id),
     listarUsuarios(yo.grupo_id),
     eventosSinCerrar(yo.grupo_id, config.horas_aviso_pinche),
+    resumenCuentas(yo.grupo_id),
   ]);
+  const miSaldo = cuentas.saldos.get(yo.id) ?? 0;
   // Juntadas que ya deberían haber pinchado y que me toca cerrar
   const paraCerrar = abiertas.filter((e) => puedePinchar(e, yo) || puedeCorregir(e, yo));
   const ahora = new Date();
@@ -46,12 +50,6 @@ async function Contenido() {
 
   return (
     <>
-      <header className="mb-6 flex items-center justify-between">
-        <p className="font-display text-xl font-bold text-tinta">{config.nombre_grupo}</p>
-        <Link href="/perfil" aria-label="Tu perfil">
-          <Avatar persona={yo} tamanio="sm" />
-        </Link>
-      </header>
       <h1 className="mb-5 font-display text-5xl leading-[0.9] font-extrabold">Hola, {nombreCorto(yo)}</h1>
 
       {paraCerrar.map((e) => (
@@ -90,6 +88,18 @@ async function Contenido() {
       {proximo && (
         <Link href="/e/nuevo" className={`${clasesBoton.secundario} mt-3 w-full`}>
           Armar otra juntada
+        </Link>
+      )}
+
+      {miSaldo !== 0 && (
+        <Link href="/cuentas" className="mt-3 flex items-center gap-3 rounded-2xl border border-linea bg-hoja px-4 py-3">
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-apagado">{miSaldo > 0 ? "Te deben" : "Debés"}</span>
+            <span className={`block font-display text-2xl font-bold tabular-nums ${miSaldo > 0 ? "text-voy" : "text-novoy"}`}>
+              {formatearPesos(Math.abs(miSaldo))}
+            </span>
+          </span>
+          <span className="text-sm font-semibold text-tinta">Ver cuentas ›</span>
         </Link>
       )}
 

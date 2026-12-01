@@ -79,6 +79,9 @@ async function migrar(): Promise<void> {
               where table_schema = 'public' and table_name = 'users' and column_name = 'foto_version')
       and exists (select 1 from information_schema.columns
               where table_schema = 'public' and table_name = 'events' and column_name = 'grupo_id')
+      and exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'users' and column_name = 'alias_pago')
+      and to_regclass('public.pagos') is not null
       as listo
   `;
   if (listo) return;
@@ -149,6 +152,56 @@ async function migrar(): Promise<void> {
       await tx`alter table events alter column grupo_id set not null`;
       await tx`create index if not exists users_grupo_idx on users (grupo_id)`;
       await tx`create index if not exists events_grupo_idx on events (grupo_id, hora_citada)`;
+    }
+
+    // 3. Cuentas compartidas (montos en centavos)
+    await tx`alter table users add column if not exists alias_pago text`;
+    await tx`
+      create table if not exists gastos (
+        id             uuid primary key default gen_random_uuid(),
+        grupo_id       uuid not null references grupos(id) on delete cascade,
+        event_id       uuid references events(id) on delete set null,
+        descripcion    text not null,
+        monto          bigint not null check (monto > 0),
+        pagado_por     uuid not null references users(id),
+        fecha          date not null,
+        creado_por     uuid not null references users(id),
+        creado_at      timestamptz not null default now(),
+        actualizado_at timestamptz not null default now()
+      )
+    `;
+    await tx`create index if not exists gastos_grupo_idx on gastos (grupo_id, fecha desc)`;
+    await tx`create index if not exists gastos_evento_idx on gastos (event_id)`;
+    await tx`
+      create table if not exists gasto_partes (
+        gasto_id uuid not null references gastos(id) on delete cascade,
+        user_id  uuid not null references users(id),
+        monto    bigint not null check (monto >= 0),
+        primary key (gasto_id, user_id)
+      )
+    `;
+    await tx`create index if not exists gasto_partes_user_idx on gasto_partes (user_id)`;
+    await tx`
+      create table if not exists pagos (
+        id         uuid primary key default gen_random_uuid(),
+        grupo_id   uuid not null references grupos(id) on delete cascade,
+        de         uuid not null references users(id),
+        a          uuid not null references users(id),
+        monto      bigint not null check (monto > 0),
+        creado_por uuid not null references users(id),
+        at         timestamptz not null default now(),
+        constraint pago_entre_distintos check (de <> a)
+      )
+    `;
+    await tx`create index if not exists pagos_grupo_idx on pagos (grupo_id, at desc)`;
+    for (const tabla of ["gastos", "gasto_partes", "pagos"]) {
+      await tx.unsafe(`alter table ${tabla} enable row level security`);
+      await tx.unsafe(`
+        do $$ begin
+          if exists (select 1 from pg_roles where rolname = 'anon') then revoke all on ${tabla} from anon; end if;
+          if exists (select 1 from pg_roles where rolname = 'authenticated') then revoke all on ${tabla} from authenticated; end if;
+        end $$
+      `);
     }
   });
 }

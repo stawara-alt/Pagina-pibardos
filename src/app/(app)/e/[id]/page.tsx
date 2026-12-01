@@ -13,9 +13,11 @@ import { RsvpBotones } from "@/components/RsvpBotones";
 import { Cargando, Hoja, Subtitulo, Titulo, clasesBoton } from "@/components/ui";
 import { requerirUsuario } from "@/lib/auth";
 import { puedeCorregir, puedeMostrarQR, puedePinchar } from "@/lib/asistencia";
+import { formatearPesos } from "@/lib/cuentas";
 import { obtenerConfiguracion } from "@/lib/datos/configuracion";
 import { quienMarcoSalidas } from "@/lib/datos/asistencia";
-import { obtenerEvento } from "@/lib/datos/eventos";
+import { gastosDeEvento, type Gasto } from "@/lib/datos/cuentas";
+import { esUuid, obtenerEvento } from "@/lib/datos/eventos";
 import { listarUsuarios } from "@/lib/datos/usuarios";
 import { ETIQUETA_TIPO, emoji, etiquetaEstado, mapaUsuarios, titulo } from "@/lib/eventos-ui";
 import { motivoNoResponder, puedeGestionarEvento } from "@/lib/permisos";
@@ -47,11 +49,13 @@ async function Contenido({ params, searchParams }: Props) {
   const yo = await requerirUsuario();
   const { id } = await params;
   const { nuevo } = await searchParams;
-  const [evento, usuarios, config, base] = await Promise.all([
+  if (!esUuid(id)) notFound();
+  const [evento, usuarios, config, base, gastos] = await Promise.all([
     obtenerEvento(id, yo.grupo_id),
     listarUsuarios(yo.grupo_id, { incluirInactivos: true }),
     obtenerConfiguracion(yo.grupo_id),
     urlBase(),
+    gastosDeEvento(yo.grupo_id, id),
   ]);
   if (!evento) notFound();
 
@@ -227,6 +231,10 @@ async function Contenido({ params, searchParams }: Props) {
         </>
       )}
 
+      {(gastos.length > 0 || evento.estado !== "cancelado") && (
+        <GastosDeLaJuntada eventoId={evento.id} gastos={gastos} yoId={yo.id} mapa={mapa} />
+      )}
+
       <Subtitulo>Respuestas</Subtitulo>
       <div className="space-y-3">
         {GRUPOS.map((g) => {
@@ -314,6 +322,75 @@ async function Contenido({ params, searchParams }: Props) {
         </section>
       )}
     </>
+  );
+}
+
+function GastosDeLaJuntada({
+  eventoId,
+  gastos,
+  yoId,
+  mapa,
+}: {
+  eventoId: string;
+  gastos: Gasto[];
+  yoId: string;
+  mapa: Map<string, Usuario>;
+}) {
+  const total = gastos.reduce((s, g) => s + g.monto, 0);
+  const miParte = gastos.reduce((s, g) => s + (g.partes.find((p) => p.user_id === yoId)?.monto ?? 0), 0);
+  return (
+    <section>
+      <Subtitulo
+        extra={
+          gastos.length > 0 && (
+            <Link href="/cuentas" className="text-sm font-semibold text-tinta">
+              Quién le debe a quién
+            </Link>
+          )
+        }
+      >
+        Gastos
+      </Subtitulo>
+      {gastos.length === 0 ? (
+        <p className="mb-3 text-sm text-apagado">¿Alguien pagó algo para todos? Cargalo y se divide entre los que fueron.</p>
+      ) : (
+        <Hoja className="mb-3">
+          <ul className="divide-y divide-linea">
+            {gastos.map((g) => {
+              const u = mapa.get(g.pagado_por);
+              return (
+                <li key={g.id}>
+                  <Link href={`/cuentas/${g.id}`} className="flex items-center gap-3 px-4 py-2.5">
+                    {u && <Avatar persona={u} tamanio="sm" />}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{g.descripcion}</span>
+                      <span className="block text-sm text-apagado">
+                        {g.pagado_por === yoId ? "Pagaste vos" : `Pagó ${u ? nombreCorto(u) : "alguien"}`}, entre {g.partes.length}
+                      </span>
+                    </span>
+                    <span className="font-bold tabular-nums">{formatearPesos(g.monto)}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="flex justify-between border-t border-linea px-4 py-2.5 text-sm">
+            <span>
+              Total <strong className="tabular-nums">{formatearPesos(total)}</strong>
+            </span>
+            <span>
+              Te toca <strong className="tabular-nums">{formatearPesos(miParte)}</strong>
+            </span>
+          </p>
+        </Hoja>
+      )}
+      <Link href={`/cuentas/nuevo?evento=${eventoId}`} className={`${clasesBoton.secundario} w-full`}>
+        <span aria-hidden className="text-xl leading-none">
+          +
+        </span>
+        Agregar gasto
+      </Link>
+    </section>
   );
 }
 

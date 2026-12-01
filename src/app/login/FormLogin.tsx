@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useId, useState, useSyncExternalStore, useTransition } from "react";
 import { cambiarDeGrupo, iniciarSesion } from "@/app/acciones/sesion";
 import { Avatar } from "@/components/Avatar";
+import { clasesBoton } from "@/components/ui";
+import { linkWhatsApp } from "@/lib/whatsapp/mensajes";
 import { nombreCorto } from "@/lib/tipos";
 
 type Persona = { id: string; nombre: string; apodo: string | null; color: string; foto_version: number | null };
@@ -20,11 +22,15 @@ const sinSuscripcion = () => () => {};
 
 export function FormLogin({
   personas,
+  admins,
+  base,
   next,
   grupo,
   codigo,
 }: {
   personas: Persona[];
+  admins: string[];
+  base: string;
   next: string;
   grupo: string;
   codigo: string;
@@ -175,7 +181,65 @@ export function FormLogin({
           </svg>
         </button>
       </div>
-      <p className="mt-6 text-center text-xs text-apagado">¿Te olvidaste el PIN? Pedile al admin que te lo cambie.</p>
+      <PinOlvidado persona={elegida} personas={personas} admins={admins} base={base} grupo={grupo} />
+    </div>
+  );
+}
+
+/** "Me olvidé el PIN": un admin del grupo le pone uno nuevo desde su celular. */
+function PinOlvidado({
+  persona,
+  personas,
+  admins,
+  base,
+  grupo,
+}: {
+  persona: Persona;
+  personas: Persona[];
+  admins: string[];
+  base: string;
+  grupo: string;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const otrosAdmins = personas.filter((p) => admins.includes(p.id) && p.id !== persona.id);
+  const nombres = otrosAdmins.map(nombreCorto);
+  const quien = nombres.length === 0 ? "" : nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(", ")} o ${nombres.at(-1)}`;
+  const mensaje =
+    `¡Hola! Soy ${nombreCorto(persona)} y me olvidé el PIN de Juntadas (${grupo}). ¿Me ponés uno nuevo?\n` +
+    `Me ponés uno acá: ${base}/admin/personas/${persona.id}?pin=olvidado`;
+
+  if (!abierto) {
+    return (
+      <button type="button" onClick={() => setAbierto(true)} className="mt-6 min-h-11 text-sm font-semibold text-tinta">
+        Me olvidé el PIN
+      </button>
+    );
+  }
+  return (
+    <div className="mt-6 w-full rounded-2xl border border-linea bg-hoja p-4 text-sm" role="region" aria-label="Me olvidé el PIN">
+      {otrosAdmins.length > 0 ? (
+        <>
+          <p>
+            Pedíselo a <strong>{quien}</strong> ({otrosAdmins.length === 1 ? "es admin" : "son admins"}): te pone un PIN nuevo desde su
+            celular en un minuto, y con eso entrás.
+          </p>
+          <a
+            href={linkWhatsApp(mensaje)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${clasesBoton.whatsapp} mt-3 w-full`}
+          >
+            Pedírselo por WhatsApp
+          </a>
+          <p className="mt-2 text-xs text-apagado">Se abre WhatsApp con el mensaje armado: elegí el chat de {quien} y mandalo.</p>
+        </>
+      ) : (
+        <p>
+          Sos el único admin del grupo, así que nadie te lo puede cambiar desde la app. Pedile ayuda a quien armó la página: lo
+          resetea desde la base de datos (está explicado en la guía, en &ldquo;Si el admin se olvida su PIN&rdquo;).
+        </p>
+      )}
+      <p className="mt-3 text-xs text-apagado">Si pusiste mal el PIN 5 veces, se bloquea 15 minutos. Con el PIN nuevo se desbloquea.</p>
     </div>
   );
 }
