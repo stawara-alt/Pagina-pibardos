@@ -121,8 +121,10 @@ export async function guardarEvento(_prev: EstadoForm, fd: FormData): Promise<Es
     redirect(`/e/${idEditar}`);
   }
 
+  // Una juntada que ya pasó se carga "retroactiva": sin QR, y después se marca quién fue
   if (horaCitada.getTime() < Date.now() - 60 * 60_000) {
-    return { error: "Esa fecha ya pasó. La carga de juntadas pasadas llega en la próxima etapa." };
+    const id = await crearEvento(datos, yo.id, { retroactivo: true });
+    redirect(`/e/${id}/asistencia`);
   }
   const id = await crearEvento(datos, yo.id);
   redirect(`/e/${id}?nuevo=1`);

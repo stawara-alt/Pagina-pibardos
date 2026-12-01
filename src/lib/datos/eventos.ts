@@ -155,14 +155,16 @@ export async function registrarAuditoria(
   `;
 }
 
-export async function crearEvento(datos: DatosEvento, creadoPor: string): Promise<string> {
+export async function crearEvento(datos: DatosEvento, creadoPor: string, opciones: { retroactivo?: boolean } = {}): Promise<string> {
   const secreto = randomBytes(32).toString("hex");
+  const retro = opciones.retroactivo ?? false;
   return sql.begin(async (tx) => {
     const [{ id }] = await tx<{ id: string }[]>`
       insert into events (tipo, subtipo, titulo, lugar, hora_citada, fecha_fin, anfitrion_id,
-                          creado_por, usa_qr, qr_secret, notas)
+                          creado_por, usa_qr, qr_secret, notas, es_retroactivo)
       values (${datos.tipo}, ${datos.subtipo}, ${datos.titulo}, ${datos.lugar}, ${datos.hora_citada},
-              ${datos.fecha_fin}, ${datos.anfitrion_id}, ${creadoPor}, ${datos.usa_qr}, ${secreto}, ${datos.notas})
+              ${datos.fecha_fin}, ${datos.anfitrion_id}, ${creadoPor}, ${retro ? false : datos.usa_qr}, ${secreto},
+              ${datos.notas}, ${retro})
       returning id
     `;
     if (datos.invitados.length) {

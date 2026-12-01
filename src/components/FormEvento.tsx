@@ -58,6 +58,10 @@ export function FormEvento({
 }) {
   const [estado, enviar, pendiente] = useActionState<EstadoForm, FormData>(guardarEvento, null);
   const [tipo, setTipo] = useState<TipoEvento>(valores.tipo);
+  const [fecha, setFecha] = useState(valores.fecha);
+  // "AAAA-MM-DD" de hoy en Buenos Aires
+  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
+  const yaPaso = !valores.id && fecha < hoy;
 
   return (
     <form
@@ -157,13 +161,27 @@ export function FormEvento({
       <div className="grid grid-cols-[1fr_8rem] gap-3">
         <div>
           <Etiqueta htmlFor="fecha">Día</Etiqueta>
-          <input id="fecha" name="fecha" type="date" required defaultValue={valores.fecha} className="campo" />
+          <input
+            id="fecha"
+            name="fecha"
+            type="date"
+            required
+            value={fecha}
+            onChange={(e) => setFecha(e.target.value)}
+            className="campo"
+          />
         </div>
         <div>
           <Etiqueta htmlFor="hora">{tipo === "casa" ? "Llegada" : "Hora"}</Etiqueta>
           <input id="hora" name="hora" type="time" required defaultValue={valores.hora} className="campo" />
         </div>
       </div>
+
+      {yaPaso && (
+        <p className="rounded-xl border border-linea bg-tinta-50 px-4 py-3 text-sm font-semibold text-tinta-oscura">
+          Esa fecha ya pasó: se carga como una juntada pasada. Después de crearla marcás quién fue (sin QR).
+        </p>
+      )}
 
       {tipo === "especial" && (
         <>
@@ -206,7 +224,7 @@ export function FormEvento({
 
       {estado?.error && <Mensaje tipo="error">{estado.error}</Mensaje>}
       <button type="submit" disabled={pendiente} className={`${clasesBoton.primario} w-full`}>
-        {pendiente ? "Guardando…" : textoBoton}
+        {pendiente ? "Guardando…" : yaPaso ? "Crear y marcar quién fue" : textoBoton}
       </button>
     </form>
   );

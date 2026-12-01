@@ -9,7 +9,7 @@ Funciona entera con los planes **gratuitos** de Supabase (la base de datos) y Ve
 | Etapa | Qué incluye | Estado |
 | --- | --- | --- |
 | 1 | Personas, login con PIN, eventos, Voy / No voy / Tal vez, avisos por WhatsApp | ✅ Lista |
-| 2 | QR rotativo, llegadas y salidas, pinchar, correcciones, carga de juntadas pasadas | Próxima |
+| 2 | QR rotativo, llegadas y salidas, pinchar, correcciones, carga de juntadas pasadas | ✅ Lista |
 | 3 | Estadísticas, rankings y Resumen del año | ✅ Tabla general, premios, por persona, gráficos, cumples y "Cómo fue" de cada juntada. Falta el Resumen del año |
 | 4 | App instalable (PWA) y pulido | Pendiente |
 
@@ -79,6 +79,17 @@ Guardá esa dirección completa: es tu `DATABASE_URL`.
 Cada vez que se suben cambios a GitHub, Vercel publica la versión nueva solo, en uno o dos minutos. Si una etapa nueva trae cambios en la base, va a venir un archivo `supabase/` nuevo y te lo voy a avisar.
 
 ---
+
+## Cómo funciona una juntada
+
+1. **Se arma** desde Inicio o Eventos y se avisa por WhatsApp. Cada uno responde Voy / Tal vez / No voy hasta la hora citada.
+2. **Llegadas con QR.** El anfitrión (o el que organizó la cena o el evento) toca **Abrir QR** en la juntada. El celular muestra un QR que cambia cada 30 segundos, así una foto no sirve para marcar desde otro lado. Cada uno lo escanea con la cámara de su celular y queda marcada su llegada a esa hora, con un mensaje ("Llegaste 23 min tarde 😅", "Puntual 👏"). El anfitrión no escanea: su llegada cuenta a la hora citada. El organizador de una cena tiene un botón **Llegué**.
+3. **Salidas desde la app.** Mientras dura la juntada, en la pantalla de la juntada aparece la lista de los que están. Cualquiera puede tocar **Se fue** al lado de alguien (o **Me voy** para uno mismo). Queda registrado quién lo marcó y se puede deshacer.
+4. **Pinchó.** El que abrió el QR (o un admin) toca **Pinchó la juntada**, con la hora actual o la hora en que terminó. A los que seguían ahí se les pone la salida a esa hora, sin que cuente como irse antes. Si nadie la cierra, a las 8 horas (se cambia en Admin) le aparece un aviso en el inicio para que la cierre.
+5. **Correcciones.** El creador, el anfitrión o un admin pueden corregir llegadas, salidas y quién fue (por ejemplo, si alguien se olvidó de escanear). Cada cambio queda registrado y marcado con ✏️.
+6. **Juntadas pasadas.** Si creás una juntada con una fecha que ya pasó, se carga sin QR y te lleva a marcar quién fue (los horarios son opcionales). Lo mismo para los eventos sin QR, como los viajes.
+
+**iPhone:** la cámara abre el link del QR en Safari. Si alguien nunca entró a la app desde Safari, la primera vez le va a pedir el PIN (después queda guardado un año). La llegada se registra igual con la hora del escaneo, aunque tarde en poner el PIN.
 
 ## Cosas para saber
 

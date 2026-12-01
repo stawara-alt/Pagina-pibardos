@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { horaEnJuntada, mensajeLlegada, puedePinchar } from "./asistencia";
+import { desdeInputs } from "./time";
+
+describe("mensajeLlegada", () => {
+  it("puntual, tarde y muy tarde", () => {
+    expect(mensajeLlegada(0, 10).titulo).toBe("Puntual 👏");
+    expect(mensajeLlegada(8, 10).titulo).toBe("Puntual 👏");
+    expect(mensajeLlegada(23, 10).titulo).toBe("Llegaste 23 min tarde 😅");
+    expect(mensajeLlegada(80, 10).titulo).toBe("Llegaste 1 h 20 min tarde 🙃");
+  });
+});
+
+describe("horaEnJuntada (horas cargadas a mano)", () => {
+  const citada = desdeInputs("2026-12-11", "21:30");
+  it("antes de medianoche es el mismo día", () => {
+    expect(horaEnJuntada("22:15", citada).toISOString()).toBe(desdeInputs("2026-12-11", "22:15").toISOString());
+    expect(horaEnJuntada("19:00", citada).toISOString()).toBe(desdeInputs("2026-12-11", "19:00").toISOString());
+  });
+  it("después de medianoche es el día siguiente", () => {
+    expect(horaEnJuntada("01:30", citada).toISOString()).toBe(desdeInputs("2026-12-12", "01:30").toISOString());
+    expect(horaEnJuntada("05:00", citada).toISOString()).toBe(desdeInputs("2026-12-12", "05:00").toISOString());
+  });
+  it("juntada al mediodía", () => {
+    const asado = desdeInputs("2026-12-13", "13:00");
+    expect(horaEnJuntada("18:45", asado).toISOString()).toBe(desdeInputs("2026-12-13", "18:45").toISOString());
+  });
+});
+
+describe("puedePinchar", () => {
+  const e = { creado_por: "juan", anfitrion_id: "juan", qr_abierto_por: null };
+  it("si nadie abrió el QR, el creador o el anfitrión", () => {
+    expect(puedePinchar(e, { id: "juan", rol: "normal" })).toBe(true);
+    expect(puedePinchar(e, { id: "tomi", rol: "normal" })).toBe(false);
+  });
+  it("si alguien abrió el QR, solo esa persona o un admin", () => {
+    const abierto = { ...e, qr_abierto_por: "sofi" };
+    expect(puedePinchar(abierto, { id: "sofi", rol: "normal" })).toBe(true);
+    expect(puedePinchar(abierto, { id: "juan", rol: "normal" })).toBe(false);
+    expect(puedePinchar(abierto, { id: "lu", rol: "admin" })).toBe(true);
+  });
+});

@@ -7,6 +7,8 @@ import { Cargando, Hoja, Subtitulo, clasesBoton } from "@/components/ui";
 import { requerirUsuario } from "@/lib/auth";
 import { obtenerConfiguracion } from "@/lib/datos/configuracion";
 import { proximoEventoPara, type EventoResumen } from "@/lib/datos/eventos";
+import { eventosSinCerrar } from "@/lib/datos/asistencia";
+import { puedeCorregir, puedePinchar } from "@/lib/asistencia";
 import { listarUsuarios } from "@/lib/datos/usuarios";
 import { emoji, etiquetaEstado, mapaUsuarios, titulo } from "@/lib/eventos-ui";
 import { motivoNoResponder } from "@/lib/permisos";
@@ -24,11 +26,14 @@ export default function Inicio() {
 
 async function Contenido() {
   const yo = await requerirUsuario();
-  const [proximo, usuarios, config] = await Promise.all([
+  const config = await obtenerConfiguracion();
+  const [proximo, usuarios, abiertas] = await Promise.all([
     proximoEventoPara(yo.id),
     listarUsuarios(),
-    obtenerConfiguracion(),
+    eventosSinCerrar(config.horas_aviso_pinche),
   ]);
+  // Juntadas que ya deberían haber pinchado y que me toca cerrar
+  const paraCerrar = abiertas.filter((e) => puedePinchar(e, yo) || puedeCorregir(e, yo));
   const ahora = new Date();
   const mapa = mapaUsuarios(usuarios);
 
@@ -48,6 +53,27 @@ async function Contenido() {
         </Link>
       </header>
       <h1 className="mb-5 font-display text-5xl leading-[0.9] font-extrabold">Hola, {nombreCorto(yo)}</h1>
+
+      {paraCerrar.map((e) => (
+        <Link
+          key={e.id}
+          href={`/e/${e.id}`}
+          className="mb-3 flex items-center gap-3 rounded-2xl border border-talvez/40 bg-talvez-50 px-4 py-3"
+        >
+          <span className="text-2xl" aria-hidden>
+            🌙
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-bold">¿Ya pinchó?</span>
+            <span className="block text-sm text-apagado">
+              {titulo(e, mapa)} sigue abierta desde el {diaLargo(e.hora_citada)}. Cerrala para que cuente.
+            </span>
+          </span>
+          <span className="font-bold text-tinta" aria-hidden>
+            ›
+          </span>
+        </Link>
+      ))}
 
       {proximo ? (
         <TarjetaProxima evento={proximo} usuarios={mapa} ahora={ahora} />
@@ -110,7 +136,13 @@ function TarjetaProxima({ evento: e, usuarios, ahora }: { evento: EventoResumen;
         )}
       </Link>
       <div className="border-t border-linea px-5 pt-4 pb-5">
-        <RsvpBotones eventoId={e.id} actual={e.mi_respuesta} cerrado={motivo} />
+        {ahora.getTime() < e.hora_citada.getTime() ? (
+          <RsvpBotones eventoId={e.id} actual={e.mi_respuesta} cerrado={motivo} />
+        ) : (
+          <Link href={`/e/${e.id}`} className={`${clasesBoton.primario} w-full`}>
+            Ya empezó: ir a la juntada
+          </Link>
+        )}
         <div className="mt-4 flex items-center gap-3 text-sm text-apagado">
           <Palitos n={e.van} className="text-voy" etiqueta={`${e.van} van`} />
           <span>

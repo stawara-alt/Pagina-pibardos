@@ -43,3 +43,33 @@ export async function verificarSesion(token: string | undefined): Promise<DatosS
     return null;
   }
 }
+
+// ---------------------------------------------------------------------
+// Escaneo pendiente: cuando alguien escanea el QR, el servidor valida el token
+// en ese momento y guarda en una cookie firmada que el escaneo fue válido y a
+// qué hora. Así, si tiene que loguearse primero, el QR no se le vence mientras
+// pone el PIN, y la llegada queda con la hora del escaneo.
+
+export const COOKIE_ESCANEO = "pib_escaneo";
+export const MINUTOS_ESCANEO = 10;
+
+export type DatosEscaneo = { eventoId: string; at: number };
+
+export async function firmarEscaneo(d: DatosEscaneo): Promise<string> {
+  return new SignJWT({ e: d.eventoId, at: d.at })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${MINUTOS_ESCANEO}m`)
+    .sign(clave());
+}
+
+export async function verificarEscaneo(token: string | undefined): Promise<DatosEscaneo | null> {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, clave(), { algorithms: ["HS256"] });
+    if (typeof payload.e !== "string" || typeof payload.at !== "number") return null;
+    return { eventoId: payload.e, at: payload.at };
+  } catch {
+    return null;
+  }
+}

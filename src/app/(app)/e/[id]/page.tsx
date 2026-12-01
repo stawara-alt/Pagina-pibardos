@@ -5,12 +5,16 @@ import { Suspense } from "react";
 import { cancelarEventoAccion, reactivarEventoAccion } from "@/app/acciones/eventos";
 import { AvisosWhatsApp } from "@/components/AvisosWhatsApp";
 import { Avatar } from "@/components/Avatar";
+import { EnVivo, type PersonaEnVivo } from "@/components/EnVivo";
 import { LineaDeTiempo } from "@/components/LineaDeTiempo";
+import { PanelPinche } from "@/components/PanelPinche";
 import { Palitos } from "@/components/Palitos";
 import { RsvpBotones } from "@/components/RsvpBotones";
 import { Cargando, Hoja, Subtitulo, Titulo, clasesBoton } from "@/components/ui";
 import { requerirUsuario } from "@/lib/auth";
+import { puedeCorregir, puedeMostrarQR, puedePinchar } from "@/lib/asistencia";
 import { obtenerConfiguracion } from "@/lib/datos/configuracion";
+import { quienMarcoSalidas } from "@/lib/datos/asistencia";
 import { obtenerEvento } from "@/lib/datos/eventos";
 import { listarUsuarios } from "@/lib/datos/usuarios";
 import { ETIQUETA_TIPO, emoji, etiquetaEstado, mapaUsuarios, titulo } from "@/lib/eventos-ui";
@@ -63,6 +67,33 @@ async function Contenido({ params, searchParams }: Props) {
   const cumpleaneros = evento.cumpleaneros.map(persona).filter((u): u is Usuario => !!u);
   const anfitrion = evento.anfitrion_id ? persona(evento.anfitrion_id) : undefined;
   const creador = persona(evento.creado_por);
+
+  // Durante la juntada
+  const desdeCitada = ahora.getTime() - evento.hora_citada.getTime();
+  const enCurso = evento.estado === "en_curso";
+  const muestroQR = vigente && evento.usa_qr && puedeMostrarQR(evento, yo) && (enCurso || desdeCitada > -12 * 3600_000);
+  const pinchoYo = vigente && puedePinchar(evento, yo) && (enCurso || desdeCitada >= 0);
+  const sinCerrar = vigente && desdeCitada > config.horas_aviso_pinche * 3600_000;
+  const corrijo = puedeCorregir(evento, yo);
+  const marcaron = enCurso ? await quienMarcoSalidas(evento.id) : new Map<string, string>();
+  const enVivo: PersonaEnVivo[] = evento.asistencias
+    .filter((a) => a.llegada && persona(a.user_id))
+    .sort((a, b) => a.llegada!.getTime() - b.llegada!.getTime())
+    .map((a) => {
+      const u = persona(a.user_id)!;
+      const quien = marcaron.get(a.user_id);
+      return {
+        id: u.id,
+        nombre: u.nombre,
+        apodo: u.apodo,
+        color: u.color,
+        foto_version: u.foto_version,
+        llegada: hora(a.llegada!),
+        salida: a.salida ? hora(a.salida) : null,
+        anfitrion: a.user_id === evento.anfitrion_id,
+        marcoSalida: quien ? (quien === yo.id ? "vos" : persona(quien) ? nombreCorto(persona(quien)!) : null) : null,
+      };
+    });
 
   const porGrupo = new Map<string, Usuario[]>();
   for (const inv of evento.invitaciones) {
@@ -129,14 +160,42 @@ async function Contenido({ params, searchParams }: Props) {
       </dl>
       {evento.notas && <p className="mt-3 rounded-xl bg-hoja p-3 text-sm whitespace-pre-line">{evento.notas}</p>}
 
-      {miInvitacion && vigente && (
+      {miInvitacion && vigente && desdeCitada < 0 && (
         <section className="mt-6">
           <h2 className="mb-2 font-display text-2xl font-bold">¿Venís?</h2>
           <RsvpBotones eventoId={evento.id} actual={miInvitacion.rsvp} cerrado={motivo} />
         </section>
       )}
 
-      {gestiono && vigente && (
+      {(muestroQR || (enCurso && evento.usa_qr) || pinchoYo || (vigente && !evento.usa_qr && corrijo && desdeCitada >= 0)) && (
+        <section className="mt-6 space-y-3">
+          <h2 className="font-display text-2xl font-bold">{enCurso ? "En la juntada" : "Llegadas"}</h2>
+          {sinCerrar && (pinchoYo || corrijo) && (
+            <p role="status" className="rounded-xl border border-talvez/40 bg-talvez-50 px-4 py-3 text-sm font-semibold">
+              Esta juntada sigue abierta. Si ya pinchó, cerrala con la hora en que terminó para que cuente en los números.
+            </p>
+          )}
+          {muestroQR && (
+            <Link href={`/qr/${evento.id}`} className={`${clasesBoton.primario} w-full`}>
+              {enCurso ? "Mostrar el QR" : "Abrir QR para las llegadas"}
+            </Link>
+          )}
+          {enCurso && evento.usa_qr && <EnVivo eventoId={evento.id} yoId={yo.id} personas={enVivo} />}
+          {pinchoYo && evento.usa_qr && <PanelPinche eventoId={evento.id} oscuro={false} mostrarAhora={desdeCitada < 24 * 3600_000} />}
+          {vigente && !evento.usa_qr && corrijo && desdeCitada >= 0 && (
+            <Link href={`/e/${evento.id}/asistencia`} className={`${clasesBoton.primario} w-full`}>
+              Marcar quién fue y cerrar
+            </Link>
+          )}
+          {enCurso && corrijo && (
+            <Link href={`/e/${evento.id}/asistencia`} className="block text-center text-sm font-semibold text-tinta">
+              Corregir llegadas y salidas a mano
+            </Link>
+          )}
+        </section>
+      )}
+
+      {gestiono && evento.estado === "programado" && desdeCitada < 2 * 3600_000 && (
         <section className="mt-6">
           <AvisosWhatsApp
             destacado={nuevo === "1"}
@@ -157,8 +216,15 @@ async function Contenido({ params, searchParams }: Props) {
         </section>
       )}
 
-      {(evento.estado === "pinchado" || (evento.estado === "en_curso" && evento.asistencias.length > 0)) && (
-        <LineaDeTiempo evento={evento} usuarios={mapa} tolerancia={config.tolerancia_min} />
+      {evento.estado === "pinchado" && (
+        <>
+          <LineaDeTiempo evento={evento} usuarios={mapa} tolerancia={config.tolerancia_min} />
+          {corrijo && (
+            <Link href={`/e/${evento.id}/asistencia`} className="mt-3 block text-center text-sm font-semibold text-tinta">
+              Corregir llegadas, salidas o quién fue
+            </Link>
+          )}
+        </>
       )}
 
       <Subtitulo>Respuestas</Subtitulo>

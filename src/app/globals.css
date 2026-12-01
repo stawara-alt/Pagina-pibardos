@@ -73,3 +73,13 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Barra que muestra cuánto le queda al QR vigente */
+@keyframes pib-cuenta {
+  from {
+    width: var(--pib-desde, 100%);
+  }
+  to {
+    width: 0%;
+  }
+}

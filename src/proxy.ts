@@ -5,6 +5,8 @@ import { COOKIE_SESION, verificarSesion } from "@/lib/session-token";
 // (La verificación completa, contra la base, se hace igual en cada página y acción.)
 
 const PUBLICAS = ["/login", "/setup"];
+// La URL del QR resuelve sola el login (guarda el escaneo antes de mandar a loguearse)
+const ESCANEO = /^\/e\/[0-9a-f-]{36}\/scan$/i;
 
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
@@ -13,7 +15,7 @@ export async function proxy(req: NextRequest) {
   const headers = new Headers(req.headers);
   headers.set("x-ruta", ruta);
 
-  const esPublica = PUBLICAS.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  const esPublica = PUBLICAS.some((p) => pathname === p || pathname.startsWith(p + "/")) || ESCANEO.test(pathname);
   if (!esPublica) {
     const sesion = await verificarSesion(req.cookies.get(COOKIE_SESION)?.value);
     if (!sesion) {
