@@ -39,10 +39,10 @@ async function Contenido({ searchParams }: Props) {
   const { desde, hasta } = rangoAnio(anio);
 
   const [vigentes, pasados, anios, usuarios] = await Promise.all([
-    listarVigentes(yo.id),
-    listarPasados(yo.id, desde, hasta),
-    aniosConEventos(),
-    listarUsuarios({ incluirInactivos: true }),
+    listarVigentes(yo.grupo_id, yo.id),
+    listarPasados(yo.grupo_id, yo.id, desde, hasta),
+    aniosConEventos(yo.grupo_id),
+    listarUsuarios(yo.grupo_id, { incluirInactivos: true }),
   ]);
   const mapa = mapaUsuarios(usuarios);
   const opcionesAnio = [...new Set([anioActual, ...anios])].sort((a, b) => b - a);

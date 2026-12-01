@@ -4,9 +4,9 @@ import "@fontsource-variable/atkinson-hyperlegible-next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Pibardos", template: "%s | Pibardos" },
-  description: "Las juntadas del grupo: quién pone casa, quién viene y a qué hora pincha.",
-  appleWebApp: { capable: true, title: "Pibardos", statusBarStyle: "default" },
+  title: { default: "Juntadas", template: "%s | Juntadas" },
+  description: "Las juntadas de tu grupo de amigos: quién pone casa, quién viene y a qué hora pincha.",
+  appleWebApp: { capable: true, title: "Juntadas", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

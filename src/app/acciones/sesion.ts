@@ -1,9 +1,17 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { borrarCookieSesion, guardarCookieSesion } from "@/lib/auth";
+import {
+  borrarCookieGrupo,
+  borrarCookieSesion,
+  guardarCookieGrupo,
+  guardarCookieSesion,
+} from "@/lib/auth";
+import { normalizarCodigo } from "@/lib/codigo-grupo";
 import { esUuid } from "@/lib/datos/eventos";
-import { crearPrimerAdmin, guardarFoto, verificarPin } from "@/lib/datos/usuarios";
+import { crearGrupoConAdmin, grupoPorCodigo } from "@/lib/datos/grupos";
+import { guardarFoto, verificarPin } from "@/lib/datos/usuarios";
+import { sql } from "@/lib/db";
 import { leerFotoDelForm } from "@/lib/foto";
 import { rutaSegura } from "@/lib/rutas";
 import { CAMPOS_PERSONA, esquemaDatosUsuario, esquemaPin, leerForm, primerError } from "@/lib/validacion";
@@ -30,6 +38,11 @@ export async function iniciarSesion(userId: string, pin: string, next: string): 
     return { error: "No encontramos ese usuario." };
   }
   await guardarCookieSesion(r.usuario.id, r.usuario.session_version);
+  // Se recuerda el grupo en este celular para la próxima vez
+  const [g] = await sql<{ codigo: string }[]>`
+    select g.codigo from users u join grupos g on g.id = u.grupo_id where u.id = ${r.usuario.id}
+  `;
+  if (g) await guardarCookieGrupo(g.codigo);
   redirect(rutaSegura(next));
 }
 
@@ -38,24 +51,46 @@ export async function cerrarSesion() {
   redirect("/login");
 }
 
+/** Sale de la cuenta y olvida el grupo: la próxima vez pide el código. */
+export async function cambiarDeGrupo() {
+  await borrarCookieSesion();
+  await borrarCookieGrupo();
+  redirect("/login");
+}
+
 export type EstadoForm = { error?: string; ok?: string } | null;
 
-export async function configurarPrimerAdmin(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
-  const datos = esquemaDatosUsuario.safeParse(
-    leerForm(fd, CAMPOS_PERSONA),
-  );
-  if (!datos.success) return { error: primerError(datos.error) };
+/** Entrar escribiendo el código del grupo (por ejemplo TS). */
+export async function elegirGrupo(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
+  const codigo = normalizarCodigo(String(fd.get("codigo") ?? ""));
+  if (!codigo) return { error: "El código tiene de 2 a 12 letras o números." };
+  const grupo = await grupoPorCodigo(codigo);
+  if (!grupo) return { error: `No hay ningún grupo con el código ${codigo}. Revisalo o creá un grupo nuevo.` };
+  await guardarCookieGrupo(grupo.codigo);
+  const next = rutaSegura(String(fd.get("next") ?? "/"));
+  redirect(next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`);
+}
 
+/** Crear un grupo nuevo: quien lo crea queda como admin. */
+export async function crearGrupo(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
+  const nombre = String(fd.get("nombre_grupo") ?? "").trim();
+  if (!nombre) return { error: "Poné el nombre del grupo." };
+  if (nombre.length > 30) return { error: "El nombre del grupo puede tener hasta 30 caracteres." };
+  const codigo = normalizarCodigo(String(fd.get("codigo") ?? ""));
+  if (!codigo) return { error: "El código tiene que tener de 2 a 12 letras o números." };
+
+  const datos = esquemaDatosUsuario.safeParse(leerForm(fd, CAMPOS_PERSONA));
+  if (!datos.success) return { error: primerError(datos.error) };
   const pin = esquemaPin.safeParse(fd.get("pin"));
   if (!pin.success) return { error: primerError(pin.error) };
   if (fd.get("pin") !== fd.get("pin2")) return { error: "Los dos PIN no coinciden." };
-
   const foto = leerFotoDelForm(fd);
   if (foto.accion === "error") return { error: foto.error };
 
-  const u = await crearPrimerAdmin({ ...datos.data, pin: pin.data });
-  if (!u) redirect("/login");
-  if (foto.accion === "poner") await guardarFoto(u.id, foto.bytes, foto.tipo);
-  await guardarCookieSesion(u.id, u.session_version);
+  const r = await crearGrupoConAdmin({ codigo, nombre }, { ...datos.data, pin: pin.data });
+  if (!r.ok) return { error: r.error };
+  if (foto.accion === "poner") await guardarFoto(r.userId, foto.bytes, foto.tipo);
+  await guardarCookieSesion(r.userId, r.sessionVersion);
+  await guardarCookieGrupo(codigo);
   redirect("/");
 }

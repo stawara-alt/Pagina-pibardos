@@ -23,10 +23,10 @@ export default function PaginaPersona(props: Props) {
 }
 
 async function Contenido({ params, searchParams }: Props) {
-  await requerirAdmin();
+  const yo = await requerirAdmin();
   const { id } = await params;
   const { sesiones } = await searchParams;
-  const p = esUuid(id) ? await usuarioPorId(id) : null;
+  const p = esUuid(id) ? await usuarioPorId(id, yo.grupo_id) : null;
   if (!p) notFound();
 
   return (
@@ -61,12 +61,12 @@ async function Contenido({ params, searchParams }: Props) {
           <p className="mb-2 text-xs text-apagado">Dejalo vacío para no cambiarlo. Sirve si se lo olvidó o quedó bloqueado.</p>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Etiqueta htmlFor="pin">PIN nuevo</Etiqueta>
-              <input id="pin" name="pin" type="password" inputMode="numeric" pattern="\d{4}" maxLength={4} className="campo text-center tracking-[0.5em]" autoComplete="new-password" />
+              <Etiqueta htmlFor="persona-pin">PIN nuevo</Etiqueta>
+              <input id="persona-pin" name="pin" type="password" inputMode="numeric" pattern="\d{4}" maxLength={4} className="campo text-center tracking-[0.5em]" autoComplete="new-password" />
             </div>
             <div>
-              <Etiqueta htmlFor="pin2">Repetilo</Etiqueta>
-              <input id="pin2" name="pin2" type="password" inputMode="numeric" pattern="\d{4}" maxLength={4} className="campo text-center tracking-[0.5em]" autoComplete="new-password" />
+              <Etiqueta htmlFor="persona-pin2">Repetilo</Etiqueta>
+              <input id="persona-pin2" name="pin2" type="password" inputMode="numeric" pattern="\d{4}" maxLength={4} className="campo text-center tracking-[0.5em]" autoComplete="new-password" />
             </div>
           </div>
         </fieldset>

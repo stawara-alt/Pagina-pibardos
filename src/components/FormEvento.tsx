@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useId, useState } from "react";
 import { guardarEvento, type EstadoForm } from "@/app/acciones/eventos";
 import { Avatar } from "./Avatar";
 import { Etiqueta, Mensaje, clasesBoton } from "./ui";
@@ -57,6 +57,8 @@ export function FormEvento({
   textoBoton: string;
 }) {
   const [estado, enviar, pendiente] = useActionState<EstadoForm, FormData>(guardarEvento, null);
+  const prefijo = useId();
+  const id = (n: string) => `${prefijo}-${n}`;
   const [tipo, setTipo] = useState<TipoEvento>(valores.tipo);
   const [fecha, setFecha] = useState(valores.fecha);
   // "AAAA-MM-DD" de hoy en Buenos Aires
@@ -102,8 +104,8 @@ export function FormEvento({
 
       {tipo === "casa" && (
         <div>
-          <Etiqueta htmlFor="anfitrion_id">¿Quién pone casa?</Etiqueta>
-          <select id="anfitrion_id" name="anfitrion_id" defaultValue={valores.anfitrion_id ?? ""} className="campo" required>
+          <Etiqueta htmlFor={id("anfitrion_id")}>¿Quién pone casa?</Etiqueta>
+          <select id={id("anfitrion_id")} name="anfitrion_id" defaultValue={valores.anfitrion_id ?? ""} className="campo" required>
             {personas.map((p) => (
               <option key={p.id} value={p.id}>
                 {nombreCorto(p)}
@@ -115,20 +117,20 @@ export function FormEvento({
 
       {tipo === "especial" && (
         <div>
-          <Etiqueta htmlFor="subtipo" ayuda="Si ponés “viaje” o “escapada”, ir suma 30 en la tabla.">
+          <Etiqueta htmlFor={id("subtipo")} ayuda="Si ponés “viaje” o “escapada”, ir suma 30 en la tabla.">
             ¿De qué se trata?
           </Etiqueta>
           <input
-            id="subtipo"
+            id={id("subtipo")}
             name="subtipo"
-            list="subtipos"
+            list={id("subtipos")}
             defaultValue={valores.subtipo ?? ""}
             placeholder="salida, viaje, recital, partido…"
             className="campo"
             maxLength={30}
             autoComplete="off"
           />
-          <datalist id="subtipos">
+          <datalist id={id("subtipos")}>
             {SUBTIPOS.map((s) => (
               <option key={s} value={s} />
             ))}
@@ -137,18 +139,18 @@ export function FormEvento({
       )}
 
       <div>
-        <Etiqueta htmlFor="titulo" ayuda="Opcional. Si lo dejás vacío se arma solo, por ejemplo “Juntada en lo de Juan”.">
+        <Etiqueta htmlFor={id("titulo")} ayuda="Opcional. Si lo dejás vacío se arma solo, por ejemplo “Juntada en lo de Juan”.">
           Título
         </Etiqueta>
-        <input id="titulo" name="titulo" defaultValue={valores.titulo ?? ""} className="campo" maxLength={60} autoComplete="off" />
+        <input id={id("titulo")} name="titulo" defaultValue={valores.titulo ?? ""} className="campo" maxLength={60} autoComplete="off" />
       </div>
 
       <div>
-        <Etiqueta htmlFor="lugar" ayuda={tipo === "casa" ? "Opcional: la dirección, por si alguien no la sabe." : undefined}>
+        <Etiqueta htmlFor={id("lugar")} ayuda={tipo === "casa" ? "Opcional: la dirección, por si alguien no la sabe." : undefined}>
           {tipo === "cena" ? "¿Dónde?" : "Lugar"}
         </Etiqueta>
         <input
-          id="lugar"
+          id={id("lugar")}
           name="lugar"
           defaultValue={valores.lugar ?? ""}
           className="campo"
@@ -160,9 +162,9 @@ export function FormEvento({
 
       <div className="grid grid-cols-[1fr_8rem] gap-3">
         <div>
-          <Etiqueta htmlFor="fecha">Día</Etiqueta>
+          <Etiqueta htmlFor={id("fecha")}>Día</Etiqueta>
           <input
-            id="fecha"
+            id={id("fecha")}
             name="fecha"
             type="date"
             required
@@ -172,8 +174,8 @@ export function FormEvento({
           />
         </div>
         <div>
-          <Etiqueta htmlFor="hora">{tipo === "casa" ? "Llegada" : "Hora"}</Etiqueta>
-          <input id="hora" name="hora" type="time" required defaultValue={valores.hora} className="campo" />
+          <Etiqueta htmlFor={id("hora")}>{tipo === "casa" ? "Llegada" : "Hora"}</Etiqueta>
+          <input id={id("hora")} name="hora" type="time" required defaultValue={valores.hora} className="campo" />
         </div>
       </div>
 
@@ -186,10 +188,10 @@ export function FormEvento({
       {tipo === "especial" && (
         <>
           <div>
-            <Etiqueta htmlFor="fecha_fin" ayuda="Solo si dura varios días, como un viaje.">
+            <Etiqueta htmlFor={id("fecha_fin")} ayuda="Solo si dura varios días, como un viaje.">
               Hasta el día
             </Etiqueta>
-            <input id="fecha_fin" name="fecha_fin" type="date" defaultValue={valores.fecha_fin ?? ""} className="campo" />
+            <input id={id("fecha_fin")} name="fecha_fin" type="date" defaultValue={valores.fecha_fin ?? ""} className="campo" />
           </div>
           <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-linea bg-hoja p-3">
             <input type="checkbox" name="usa_qr" defaultChecked={valores.usa_qr} className="mt-1 size-5 accent-tinta" />
@@ -216,10 +218,10 @@ export function FormEvento({
       </fieldset>
 
       <div>
-        <Etiqueta htmlFor="notas" ayuda="Opcional: qué llevar, si hay que poner plata, etc.">
+        <Etiqueta htmlFor={id("notas")} ayuda="Opcional: qué llevar, si hay que poner plata, etc.">
           Notas
         </Etiqueta>
-        <textarea id="notas" name="notas" rows={3} maxLength={300} defaultValue={valores.notas ?? ""} className="campo" />
+        <textarea id={id("notas")} name="notas" rows={3} maxLength={300} defaultValue={valores.notas ?? ""} className="campo" />
       </div>
 
       {estado?.error && <Mensaje tipo="error">{estado.error}</Mensaje>}

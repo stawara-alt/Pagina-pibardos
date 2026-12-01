@@ -1,6 +1,8 @@
-# Pibardos: las juntadas del grupo
+# Juntadas
 
-App web para registrar las juntadas: quién pone casa, quién confirma, quién va, a qué hora llega y se va cada uno, y cuándo pincha. Con eso arma estadísticas del año. Se usa desde el celular y se puede instalar como app.
+App web para registrar las juntadas de un grupo de amigos: quién pone casa, quién confirma, quién va, a qué hora llega y se va cada uno, y cuándo pincha. Con eso arma estadísticas del año. Se usa desde el celular y se puede instalar como app.
+
+**Sirve para muchos grupos.** Cada grupo tiene un código para entrar (el de los Pibardos es **TS**) y ve solo sus personas, juntadas y números. Cualquiera puede crear un grupo nuevo desde la pantalla de entrada.
 
 Funciona entera con los planes **gratuitos** de Supabase (la base de datos) y Vercel (donde vive la app).
 
@@ -38,7 +40,7 @@ Vas a necesitar unos 20 minutos. No hace falta instalar nada en tu compu.
 
 Esto se hace **una sola vez**.
 
-> **¿Querés probar con datos inventados?** Hacé lo mismo con [`supabase/datos-de-prueba.sql`](supabase/datos-de-prueba.sql): carga 8 personas y 24 juntadas de 2026. Todos tienen PIN **1234** y Juan es admin. Cuando quieras empezar de verdad, corré [`supabase/borrar-todo.sql`](supabase/borrar-todo.sql) y la app te va a pedir crear tu cuenta.
+> **¿Querés probar con datos inventados?** Hacé lo mismo con [`supabase/datos-de-prueba.sql`](supabase/datos-de-prueba.sql): carga el grupo **TS** con 8 personas y 24 juntadas de 2026. Todos tienen PIN **1234** y Juan es admin. Cuando quieras empezar de verdad, corré [`supabase/borrar-todo.sql`](supabase/borrar-todo.sql) (borra todos los grupos) y creá el tuyo desde la app.
 
 ### 3. Copiar la dirección de la base
 
@@ -69,14 +71,25 @@ Guardá esa dirección completa: es tu `DATABASE_URL`.
 
 ### 5. Primer ingreso
 
-1. Abrí la dirección de la app en el celular.
-2. Como todavía no hay nadie, te pide **crear tu cuenta**: vas a ser el admin.
+1. Abrí la dirección de la app en el celular. Te pregunta **¿Cuál es tu grupo?**
+2. Tocá **Crear un grupo nuevo**: ponele nombre y un código corto (de 2 a 12 letras o números, por ejemplo `TS`), y cargá tu cuenta. Vas a ser el admin.
 3. Entrá a **Vos → Admin → Sumar persona** y cargá al resto del grupo, cada uno con su PIN de 4 números (después cada uno lo puede cambiar desde su perfil).
-4. Pasales la dirección por el grupo. Cada uno elige su nombre, pone su PIN y queda adentro (la sesión dura un año).
+4. En **Admin** está el código y el link directo del grupo (por ejemplo `pagina-pibardos.vercel.app/g/TS`). Tocá **Mandar el link al grupo** para pasarlo por WhatsApp. Con el link entran directo a su grupo; si no, escriben el código. Después cada uno elige su nombre, pone su PIN y queda adentro (la sesión dura un año).
+
+## Varios grupos
+
+- Cada grupo tiene su propio código, sus personas, sus juntadas, su configuración (tolerancia, etc.) y sus números. Desde un grupo no se ve nada de otro: ni nombres, ni juntadas, ni estadísticas.
+- **Entrar:** escribiendo el código (sin importar mayúsculas: `ts` también anda) o con el link `/g/CÓDIGO`. Si alguien abre el link de una juntada, la app ya sabe de qué grupo es y le muestra directamente la lista de su grupo.
+- **Crear otro grupo:** desde la pantalla de entrada (**Crear un grupo nuevo**) o desde **Vos → Crear un grupo nuevo**. El que lo crea queda como admin.
+- **Cambiar el código o el nombre:** el admin, desde **Admin → Configuración**. Ojo: el código y el link viejos dejan de funcionar, pero los que ya estaban adentro siguen adentro.
+- **Una persona en dos grupos:** necesita una cuenta en cada uno. Para pasar de uno a otro: **Vos → Cambiar de grupo** (o abrir el link del otro grupo).
+- Si escanean el QR de una juntada de otro grupo, la app avisa "Ese QR es de otro grupo" y no registra nada.
+
+**Si ya tenías la app andando antes de esta versión:** no hay que hacer nada en Supabase. La primera vez que alguien abre la app, todo lo que ya estaba cargado (personas, juntadas, configuración) pasa solo a un grupo con código **TS**. El nombre se puede cambiar en Admin.
 
 ### Actualizaciones
 
-Cada vez que se suben cambios a GitHub, Vercel publica la versión nueva solo, en uno o dos minutos. Si una etapa nueva trae cambios en la base, va a venir un archivo `supabase/` nuevo y te lo voy a avisar.
+Cada vez que se suben cambios a GitHub, Vercel publica la versión nueva solo, en uno o dos minutos. Si una versión nueva necesita cambios en la base, la app los hace sola la primera vez que se abre.
 
 ---
 
@@ -97,22 +110,23 @@ Cada vez que se suben cambios a GitHub, Vercel publica la versión nueva solo, e
 
 **WhatsApp.** El botón **Mandar al grupo de WhatsApp** abre WhatsApp con el mensaje armado y vos elegís el grupo. También se puede mandar uno por uno, o recordarles solo a los que no respondieron. El envío 100% automático (sin tocar nada) necesita una cuenta de WhatsApp Business de Meta con plantillas aprobadas; quedó preparado en `src/lib/whatsapp/notifier.ts` pero no está activado.
 
-**Fotos de perfil.** Cada uno sube la suya desde **Vos** (o el admin desde Admin). Se recortan cuadradas y se achican en el celular antes de subirlas (quedan en unos 30 KB), y se guardan en la misma base de Supabase: no hace falta configurar nada más. Igual que los nombres, las fotos se ven en la pantalla de entrada, o sea que las puede ver cualquiera que tenga el link de la app.
+**Fotos de perfil.** Cada uno sube la suya desde **Vos** (o el admin desde Admin). Se recortan cuadradas y se achican en el celular antes de subirlas (quedan en unos 30 KB), y se guardan en la misma base de Supabase: no hace falta configurar nada más. Igual que los nombres, las fotos se ven en la pantalla de entrada del grupo, o sea que las puede ver cualquiera que tenga el código o el link del grupo.
 
 **Teléfonos.** Van en el formato de wa.me: 549 + característica sin el 0 + número sin el 15. Ej: `11 15 2345-6789` se carga como `5491123456789`. La app acepta varias formas de escribirlo y lo corrige sola.
 
 **Si alguien se olvida el PIN:** el admin se lo cambia desde **Vos → Admin → (la persona) → Cambiarle el PIN**. Después de 5 intentos fallidos, la cuenta se bloquea 15 minutos.
 
-**Si el admin se olvida su PIN:** en Supabase, SQL Editor, corré esto cambiando el nombre. Deja el PIN en `0000`:
+**Si el admin se olvida su PIN:** en Supabase, SQL Editor, corré esto cambiando el nombre y el código del grupo. Deja el PIN en `0000`:
 
 ```sql
 update users
 set pin_hash = '$2b$10$IEjYOL2DxoBxSbrHFH84rOdx1CL/6eDCUZndTfjg6l3NLGAOSbPt.',
     intentos_fallidos = 0, bloqueado_hasta = null
-where nombre = 'Tu Nombre';
+where nombre = 'Tu Nombre'
+  and grupo_id = (select id from grupos where codigo = 'TS');
 ```
 
-**Seguridad.** La base solo se usa desde el servidor de la app: todas las tablas tienen Row Level Security activado y sin permisos públicos, así que la clave pública de Supabase no sirve para leer nada. Los PIN se guardan cifrados (bcrypt) y los permisos (quién edita, quién cancela) se chequean en el servidor en cada acción.
+**Seguridad.** La base solo se usa desde el servidor de la app: todas las tablas tienen Row Level Security activado y sin permisos públicos, así que la clave pública de Supabase no sirve para leer nada. Los PIN se guardan cifrados (bcrypt) y los permisos (quién edita, quién cancela) se chequean en el servidor en cada acción. Cada consulta filtra por el grupo de la persona que entró, así que un grupo no puede leer ni tocar datos de otro.
 
 ---
 
@@ -129,6 +143,7 @@ npm run seed -- --forzar     # BORRA TODO y vuelve a cargar los datos de prueba
 
 - **Stack:** Next.js 16 (App Router, Cache Components), TypeScript, Tailwind 4, Postgres (Supabase) con [`postgres`](https://github.com/porsager/postgres) v4, sesiones firmadas con `jose`.
 - **Fechas:** todo `timestamptz` en UTC. Toda conversión a hora argentina pasa por `src/lib/time.ts`. Los tests corren con `TZ=Asia/Tokyo` a propósito, para garantizar que nada dependa de la zona de la máquina.
+- **Grupos:** tabla `grupos` (código, nombre y configuración); `users` y `events` tienen `grupo_id`, y todo lo demás cuelga de ellos. Las funciones de `src/lib/datos/` reciben el `grupoId` del usuario de la sesión. La cookie `pib_grupo` recuerda el grupo en la pantalla de entrada. `asegurarEsquema()` en `src/lib/db.ts` migra sola una base vieja (sin grupos) al grupo `TS`.
 - **Puntos de la tabla general:** se ajustan en `src/lib/calculos/puntos.ts` (constante `PUNTOS`). Las reglas por persona y evento (tardanza, irse antes, plantones…) están en `src/lib/calculos/reglas.ts` y las estadísticas (por persona, premios, asistencia por mes, mapa de calor) en `src/lib/calculos/estadisticas.ts`, todo con tests.
 - **Estructura:**
   - `src/lib/datos/`: consultas a la base (solo servidor).

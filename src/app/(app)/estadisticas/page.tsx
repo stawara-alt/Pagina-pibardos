@@ -62,10 +62,10 @@ async function Contenido({ searchParams }: Props) {
   const { desde, hasta } = rangoAnio(filtros.anio);
 
   const [eventos, usuarios, config, anios] = await Promise.all([
-    eventosParaCalculo(desde, hasta, filtros.tipo),
-    listarUsuarios({ incluirInactivos: true }),
-    obtenerConfiguracion(),
-    aniosConEventos(),
+    eventosParaCalculo(yo.grupo_id, desde, hasta, filtros.tipo),
+    listarUsuarios(yo.grupo_id, { incluirInactivos: true }),
+    obtenerConfiguracion(yo.grupo_id),
+    aniosConEventos(yo.grupo_id),
   ]);
   const mapa = mapaUsuarios(usuarios);
   const opcionesAnio = [...new Set([anioActual, ...anios])].sort((a, b) => b - a);
@@ -185,7 +185,7 @@ async function VistaElegida({
 
     case "cumples": {
       const { desde, hasta } = rangoAnio(filtros.anio);
-      const festejos = await festejosDeCumple(desde, hasta);
+      const festejos = await festejosDeCumple(config.id, desde, hasta);
       return <Cumples personas={usuarios.filter((u) => u.activo)} festejos={festejos} anio={filtros.anio} ahora={ahora} usuarios={mapa} />;
     }
   }

@@ -4,32 +4,29 @@ import { asegurarEsquema, sql } from "../db";
 import type { Rol, Usuario } from "../tipos";
 
 const columnas = () => sql`
-  id, nombre, apodo, color, telefono, cumple, rol, activo,
+  id, grupo_id, nombre, apodo, color, telefono, cumple, rol, activo,
   case when foto is not null then foto_version end as foto_version
 `;
 
-export async function listarUsuarios(opciones: { incluirInactivos?: boolean } = {}): Promise<Usuario[]> {
+export async function listarUsuarios(grupoId: string, opciones: { incluirInactivos?: boolean } = {}): Promise<Usuario[]> {
   await asegurarEsquema();
   return sql<Usuario[]>`
     select ${columnas()} from users
-    ${opciones.incluirInactivos ? sql`` : sql`where activo`}
+    where grupo_id = ${grupoId} ${opciones.incluirInactivos ? sql`` : sql`and activo`}
     order by activo desc, coalesce(nullif(apodo, ''), nombre)
   `;
 }
 
-export async function usuarioPorId(id: string): Promise<Usuario | null> {
+export async function usuarioPorId(id: string, grupoId: string): Promise<Usuario | null> {
   await asegurarEsquema();
-  const filas = await sql<Usuario[]>`select ${columnas()} from users where id = ${id}`;
+  const filas = await sql<Usuario[]>`select ${columnas()} from users where id = ${id} and grupo_id = ${grupoId}`;
   return filas[0] ?? null;
 }
 
-export async function hayUsuarios(): Promise<boolean> {
-  const [{ existe }] = await sql<{ existe: boolean }[]>`select exists(select 1 from users) as existe`;
-  return existe;
-}
-
-export async function cantidadAdminsActivos(): Promise<number> {
-  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from users where rol = 'admin' and activo`;
+export async function cantidadAdminsActivos(grupoId: string): Promise<number> {
+  const [{ n }] = await sql<{ n: number }[]>`
+    select count(*)::int as n from users where grupo_id = ${grupoId} and rol = 'admin' and activo
+  `;
   return n;
 }
 
@@ -45,34 +42,15 @@ export async function hashearPin(pin: string): Promise<string> {
   return bcrypt.hash(pin, 10);
 }
 
-export async function crearUsuario(datos: DatosUsuario & { pin: string; rol: Rol }): Promise<string> {
+export async function crearUsuario(grupoId: string, datos: DatosUsuario & { pin: string; rol: Rol }): Promise<string> {
   const pinHash = await hashearPin(datos.pin);
   const [{ id }] = await sql<{ id: string }[]>`
-    insert into users (nombre, apodo, color, telefono, cumple, pin_hash, rol)
-    values (${datos.nombre}, ${datos.apodo}, ${datos.color}, ${datos.telefono},
+    insert into users (grupo_id, nombre, apodo, color, telefono, cumple, pin_hash, rol)
+    values (${grupoId}, ${datos.nombre}, ${datos.apodo}, ${datos.color}, ${datos.telefono},
             ${datos.cumple}, ${pinHash}, ${datos.rol})
     returning id
   `;
   return id;
-}
-
-/** Crea el primer admin solo si todavía no hay ningún usuario. Devuelve null si ya había. */
-export async function crearPrimerAdmin(
-  datos: DatosUsuario & { pin: string },
-): Promise<{ id: string; session_version: number } | null> {
-  const pinHash = await hashearPin(datos.pin);
-  return sql.begin(async (tx) => {
-    await tx`select pg_advisory_xact_lock(4242)`;
-    const [{ existe }] = await tx<{ existe: boolean }[]>`select exists(select 1 from users) as existe`;
-    if (existe) return null;
-    const [u] = await tx<{ id: string; session_version: number }[]>`
-      insert into users (nombre, apodo, color, telefono, cumple, pin_hash, rol)
-      values (${datos.nombre}, ${datos.apodo}, ${datos.color}, ${datos.telefono},
-              ${datos.cumple}, ${pinHash}, 'admin')
-      returning id, session_version
-    `;
-    return u;
-  });
 }
 
 export async function actualizarDatosUsuario(id: string, datos: DatosUsuario): Promise<void> {

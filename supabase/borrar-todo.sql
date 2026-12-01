@@ -1,6 +1,6 @@
 -- =====================================================================
--- BORRA TODOS LOS DATOS (personas, eventos, respuestas, asistencias).
--- Las tablas y la configuración quedan. Después de correrlo, al abrir la
--- app te va a pedir crear la cuenta de admin otra vez.
+-- BORRA TODOS LOS DATOS DE TODOS LOS GRUPOS (grupos, personas, eventos,
+-- respuestas, asistencias). Las tablas quedan. Después de correrlo, hay que
+-- crear el grupo de nuevo desde la app ("Crear un grupo").
 -- =====================================================================
-truncate audit_log, attendance, rsvp_history, invitations, event_birthdays, events, users restart identity cascade;
+truncate audit_log, attendance, rsvp_history, invitations, event_birthdays, events, users, grupos restart identity cascade;

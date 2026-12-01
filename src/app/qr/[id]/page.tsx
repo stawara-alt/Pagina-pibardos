@@ -27,7 +27,7 @@ export default function PaginaQR({ params }: Props) {
 async function Contenido({ params }: Props) {
   const yo = await requerirUsuario();
   const { id } = await params;
-  const [evento, usuarios] = await Promise.all([obtenerEvento(id), listarUsuarios({ incluirInactivos: true })]);
+  const [evento, usuarios] = await Promise.all([obtenerEvento(id, yo.grupo_id), listarUsuarios(yo.grupo_id, { incluirInactivos: true })]);
   if (!evento) notFound();
   if (!puedeMostrarQR(evento, yo)) redirect(`/e/${id}`);
   const mapa = mapaUsuarios(usuarios);

@@ -86,7 +86,7 @@ export async function guardarEvento(_prev: EstadoForm, fd: FormData): Promise<Es
   }
 
   // Solo personas activas que existan
-  const activos = new Set((await listarUsuarios()).map((u) => u.id));
+  const activos = new Set((await listarUsuarios(yo.grupo_id)).map((u) => u.id));
   const anfitrion = d.tipo === "casa" ? d.anfitrion_id : null;
   if (anfitrion && !activos.has(anfitrion)) return { error: "Esa persona no está activa." };
   const cumpleaneros = leerLista(fd, "cumpleaneros").filter((id) => activos.has(id));
@@ -111,7 +111,7 @@ export async function guardarEvento(_prev: EstadoForm, fd: FormData): Promise<Es
   };
 
   if (idEditar) {
-    const evento = await obtenerEvento(idEditar);
+    const evento = await obtenerEvento(idEditar, yo.grupo_id);
     if (!evento) return { error: "Ese evento no existe." };
     if (!puedeGestionarEvento(evento, yo)) return { error: "Solo el creador, el anfitrión o un admin pueden editarlo." };
     // Al editar se conservan invitados inactivos que ya estaban (no aparecen en el formulario)
@@ -123,10 +123,10 @@ export async function guardarEvento(_prev: EstadoForm, fd: FormData): Promise<Es
 
   // Una juntada que ya pasó se carga "retroactiva": sin QR, y después se marca quién fue
   if (horaCitada.getTime() < Date.now() - 60 * 60_000) {
-    const id = await crearEvento(datos, yo.id, { retroactivo: true });
+    const id = await crearEvento(yo.grupo_id, datos, yo.id, { retroactivo: true });
     redirect(`/e/${id}/asistencia`);
   }
-  const id = await crearEvento(datos, yo.id);
+  const id = await crearEvento(yo.grupo_id, datos, yo.id);
   redirect(`/e/${id}?nuevo=1`);
 }
 
@@ -135,6 +135,7 @@ const RESPUESTAS: Respuesta[] = ["voy", "no_voy", "tal_vez"];
 export async function responderEvento(eventoId: string, respuesta: Respuesta): Promise<{ error?: string }> {
   const yo = await requerirUsuario();
   if (!esUuid(eventoId) || !RESPUESTAS.includes(respuesta)) return { error: "Respuesta inválida." };
+  if (!(await obtenerEvento(eventoId, yo.grupo_id))) return { error: "Ese evento no existe." };
   const r = await responder(eventoId, yo.id, respuesta);
   if (!r.ok) return { error: r.error };
   refresh();
@@ -144,7 +145,7 @@ export async function responderEvento(eventoId: string, respuesta: Respuesta): P
 export async function cancelarEventoAccion(fd: FormData): Promise<void> {
   const yo = await requerirUsuario();
   const id = String(fd.get("id") ?? "");
-  const evento = await obtenerEvento(id);
+  const evento = await obtenerEvento(id, yo.grupo_id);
   if (!evento || !puedeGestionarEvento(evento, yo)) redirect("/eventos");
   if (evento.estado === "programado" || evento.estado === "en_curso") await cancelarEvento(id, yo.id);
   redirect(`/e/${id}`);
@@ -153,7 +154,7 @@ export async function cancelarEventoAccion(fd: FormData): Promise<void> {
 export async function reactivarEventoAccion(fd: FormData): Promise<void> {
   const yo = await requerirUsuario();
   const id = String(fd.get("id") ?? "");
-  const evento = await obtenerEvento(id);
+  const evento = await obtenerEvento(id, yo.grupo_id);
   if (!evento || !puedeGestionarEvento(evento, yo)) redirect("/eventos");
   await reactivarEvento(id, yo.id);
   redirect(`/e/${id}`);

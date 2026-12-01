@@ -42,7 +42,7 @@ function textoCambio(valor: string | null): string {
 async function Contenido({ params }: Props) {
   const yo = await requerirUsuario();
   const { id } = await params;
-  const [evento, usuarios] = await Promise.all([obtenerEvento(id), listarUsuarios({ incluirInactivos: true })]);
+  const [evento, usuarios] = await Promise.all([obtenerEvento(id, yo.grupo_id), listarUsuarios(yo.grupo_id, { incluirInactivos: true })]);
   if (!evento) notFound();
   if (!puedeCorregir(evento, yo)) redirect(`/e/${id}`);
   if (evento.estado === "cancelado") redirect(`/e/${id}`);
@@ -149,11 +149,11 @@ async function Contenido({ params }: Props) {
 
         {conHorarios && (
           <div>
-            <Etiqueta htmlFor="pinche" ayuda="Las horas después de medianoche se toman como del día siguiente.">
+            <Etiqueta htmlFor={`pinche-${evento.id}`} ayuda="Las horas después de medianoche se toman como del día siguiente.">
               Hora en que pinchó
             </Etiqueta>
             <input
-              id="pinche"
+              id={`pinche-${evento.id}`}
               name="pinche"
               type="time"
               defaultValue={evento.hora_pinche ? hora(evento.hora_pinche) : ""}

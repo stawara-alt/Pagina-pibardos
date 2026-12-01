@@ -18,8 +18,24 @@ create type respuesta_rsvp as enum ('voy', 'no_voy', 'tal_vez');
 create type origen_horario as enum ('qr', 'boton', 'manual', 'retro', 'anfitrion', 'pinche');
 
 -- ---------------------------------------------------------------------
+-- Cada grupo de amigos, con su código para entrar y su configuración
+create table grupos (
+  id                   uuid primary key default gen_random_uuid(),
+  codigo               text not null,              -- se escribe para entrar, ej: TS
+  nombre               text not null,
+  tolerancia_min       int not null default 10,
+  umbral_salida_min    int not null default 15,
+  horas_aviso_pinche   int not null default 8,
+  horas_ultimo_momento int not null default 6,
+  creado_at            timestamptz not null default now(),
+  constraint codigo_formato check (codigo ~ '^[A-Z0-9]{2,12}$')
+);
+create unique index grupos_codigo_idx on grupos (codigo);
+
+-- ---------------------------------------------------------------------
 create table users (
   id                uuid primary key default gen_random_uuid(),
+  grupo_id          uuid not null references grupos(id) on delete cascade,
   nombre            text not null,
   apodo             text,
   color             text not null default '#1F3FA6',
@@ -38,10 +54,12 @@ create table users (
   creado_at         timestamptz not null default now(),
   constraint telefono_formato check (telefono is null or telefono ~ '^549[0-9]{10}$')
 );
+create index users_grupo_idx on users (grupo_id);
 
 -- ---------------------------------------------------------------------
 create table events (
   id              uuid primary key default gen_random_uuid(),
+  grupo_id        uuid not null references grupos(id) on delete cascade,
   tipo            tipo_evento not null,
   subtipo         text,              -- eventos especiales: salida, viaje, recital, partido...
   titulo          text,
@@ -67,6 +85,7 @@ create table events (
   constraint pinche_despues_de_inicio check (hora_pinche is null or hora_pinche >= hora_citada)
 );
 create index events_hora_citada_idx on events (hora_citada);
+create index events_grupo_idx on events (grupo_id, hora_citada);
 
 -- Cumpleaños festejados en un evento
 create table event_birthdays (
@@ -126,17 +145,6 @@ create table audit_log (
 );
 create index audit_log_event_idx on audit_log (event_id);
 
--- Configuración (una sola fila)
-create table settings (
-  id                   int primary key default 1,
-  nombre_grupo         text not null default 'Pibardos',
-  tolerancia_min       int not null default 10,
-  umbral_salida_min    int not null default 15,
-  horas_aviso_pinche   int not null default 8,
-  horas_ultimo_momento int not null default 6,
-  constraint una_sola_fila check (id = 1)
-);
-insert into settings default values;
 
 -- ---------------------------------------------------------------------
 -- Seguridad: la app accede a la base SOLO desde el servidor.
@@ -144,6 +152,7 @@ insert into settings default values;
 -- política, así que con la clave pública de Supabase no se puede leer
 -- ni escribir nada.
 -- ---------------------------------------------------------------------
+alter table grupos          enable row level security;
 alter table users           enable row level security;
 alter table events          enable row level security;
 alter table event_birthdays enable row level security;
@@ -151,7 +160,6 @@ alter table invitations     enable row level security;
 alter table rsvp_history    enable row level security;
 alter table attendance      enable row level security;
 alter table audit_log       enable row level security;
-alter table settings        enable row level security;
 
 do $$
 begin

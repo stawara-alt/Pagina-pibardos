@@ -2,15 +2,16 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Cargando } from "@/components/ui";
-import { usuarioActual } from "@/lib/auth";
-import { obtenerConfiguracion } from "@/lib/datos/configuracion";
-import { hayUsuarios, listarUsuarios } from "@/lib/datos/usuarios";
+import { leerCookieGrupo, usuarioActual } from "@/lib/auth";
+import { grupoDeEvento, grupoPorCodigo, type GrupoPublico } from "@/lib/datos/grupos";
+import { listarUsuarios } from "@/lib/datos/usuarios";
 import { rutaSegura } from "@/lib/rutas";
+import { EntrarConCodigo } from "./EntrarConCodigo";
 import { FormLogin } from "./FormLogin";
 
 export const metadata: Metadata = { title: "Entrar" };
 
-type Props = { searchParams: Promise<{ next?: string }> };
+type Props = { searchParams: Promise<{ next?: string; error?: string }> };
 
 export default function PaginaLogin({ searchParams }: Props) {
   return (
@@ -23,14 +24,24 @@ export default function PaginaLogin({ searchParams }: Props) {
 }
 
 async function Contenido({ searchParams }: Props) {
-  const { next } = await searchParams;
+  const { next, error } = await searchParams;
   const destino = rutaSegura(next);
   if (await usuarioActual()) redirect(destino);
-  if (!(await hayUsuarios())) redirect("/setup");
 
-  const [usuarios, config] = await Promise.all([listarUsuarios(), obtenerConfiguracion()]);
+  // ¿De qué grupo? Si viene de un link de una juntada (o de un QR), del grupo de esa juntada;
+  // si no, del grupo que se usó la última vez en este celular.
+  let grupo: GrupoPublico | null = null;
+  const deEvento = /^\/e\/([0-9a-f-]{36})(\/|$|\?)/i.exec(destino);
+  if (deEvento) grupo = await grupoDeEvento(deEvento[1]);
+  if (!grupo) {
+    const codigo = await leerCookieGrupo();
+    if (codigo) grupo = await grupoPorCodigo(codigo);
+  }
+
+  if (!grupo) return <EntrarConCodigo next={destino} codigoInvalido={error === "codigo"} />;
+
+  const usuarios = await listarUsuarios(grupo.id);
   // Solo lo necesario para la lista: nada de teléfonos ni cumpleaños para quien no entró.
   const personas = usuarios.map(({ id, nombre, apodo, color, foto_version }) => ({ id, nombre, apodo, color, foto_version }));
-
-  return <FormLogin personas={personas} next={destino} grupo={config.nombre_grupo} />;
+  return <FormLogin personas={personas} next={destino} grupo={grupo.nombre} codigo={grupo.codigo} />;
 }

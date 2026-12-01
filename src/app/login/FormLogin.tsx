@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore, useTransition } from "react";
-import { iniciarSesion } from "@/app/acciones/sesion";
+import { useCallback, useEffect, useId, useState, useSyncExternalStore, useTransition } from "react";
+import { cambiarDeGrupo, iniciarSesion } from "@/app/acciones/sesion";
 import { Avatar } from "@/components/Avatar";
 import { nombreCorto } from "@/lib/tipos";
 
@@ -18,7 +18,17 @@ function leerUltimo(): string | null {
 }
 const sinSuscripcion = () => () => {};
 
-export function FormLogin({ personas, next, grupo }: { personas: Persona[]; next: string; grupo: string }) {
+export function FormLogin({
+  personas,
+  next,
+  grupo,
+  codigo,
+}: {
+  personas: Persona[];
+  next: string;
+  grupo: string;
+  codigo: string;
+}) {
   // Si ya entraste antes desde este celular, te preselecciona.
   const ultimoId = useSyncExternalStore(sinSuscripcion, leerUltimo, () => null);
   // undefined = todavía no eligió nadie a mano: se usa el recordado
@@ -27,6 +37,7 @@ export function FormLogin({ personas, next, grupo }: { personas: Persona[]; next
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pendiente, startTransition] = useTransition();
+  const idAyuda = useId();
 
   const enviar = useCallback(
     (pinCompleto: string) => {
@@ -73,8 +84,16 @@ export function FormLogin({ personas, next, grupo }: { personas: Persona[]; next
   if (!elegida) {
     return (
       <>
-        <p className="font-display text-xl font-bold text-tinta">{grupo}</p>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="font-display text-xl font-bold text-tinta">{grupo}</p>
+          <form action={cambiarDeGrupo}>
+            <button type="submit" className="min-h-10 text-sm font-semibold text-apagado hover:text-tinta">
+              No es mi grupo
+            </button>
+          </form>
+        </div>
         <h1 className="mt-1 mb-6 font-display text-5xl leading-[0.9] font-extrabold">¿Quién sos?</h1>
+        {personas.length === 0 && <p className="text-apagado">Todavía no hay nadie en el grupo {codigo}.</p>}
         <ul className="grid grid-cols-2 gap-2.5">
           {personas.map((p) => (
             <li key={p.id}>
@@ -114,10 +133,10 @@ export function FormLogin({ personas, next, grupo }: { personas: Persona[]; next
         No soy yo
       </button>
 
-      <p id="ayuda-pin" className="mt-6 text-apagado">
+      <p id={idAyuda} className="mt-6 text-apagado">
         Tu PIN de 4 números
       </p>
-      <div className="mt-3 flex gap-4" aria-live="polite" aria-describedby="ayuda-pin">
+      <div className="mt-3 flex gap-4" aria-live="polite" aria-describedby={idAyuda}>
         {[0, 1, 2, 3].map((i) => (
           <span
             key={i}

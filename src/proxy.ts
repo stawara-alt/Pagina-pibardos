@@ -4,7 +4,7 @@ import { COOKIE_SESION, verificarSesion } from "@/lib/session-token";
 // Chequeo rápido antes de cada página: si no hay sesión válida, al login.
 // (La verificación completa, contra la base, se hace igual en cada página y acción.)
 
-const PUBLICAS = ["/login", "/setup"];
+const PUBLICAS = ["/login", "/setup", "/crear", "/g"];
 // La URL del QR resuelve sola el login (guarda el escaneo antes de mandar a loguearse)
 const ESCANEO = /^\/e\/[0-9a-f-]{36}\/scan$/i;
 

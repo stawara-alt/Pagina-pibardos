@@ -26,11 +26,11 @@ export default function Inicio() {
 
 async function Contenido() {
   const yo = await requerirUsuario();
-  const config = await obtenerConfiguracion();
+  const config = await obtenerConfiguracion(yo.grupo_id);
   const [proximo, usuarios, abiertas] = await Promise.all([
-    proximoEventoPara(yo.id),
-    listarUsuarios(),
-    eventosSinCerrar(config.horas_aviso_pinche),
+    proximoEventoPara(yo.grupo_id, yo.id),
+    listarUsuarios(yo.grupo_id),
+    eventosSinCerrar(yo.grupo_id, config.horas_aviso_pinche),
   ]);
   // Juntadas que ya deberían haber pinchado y que me toca cerrar
   const paraCerrar = abiertas.filter((e) => puedePinchar(e, yo) || puedeCorregir(e, yo));

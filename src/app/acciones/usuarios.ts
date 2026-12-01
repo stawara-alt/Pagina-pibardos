@@ -21,6 +21,7 @@ import { sql } from "@/lib/db";
 import { leerFotoDelForm, type FotoDelForm } from "@/lib/foto";
 import { CAMPOS_PERSONA, esquemaDatosUsuario, esquemaPin, leerForm, primerError } from "@/lib/validacion";
 import { z } from "zod";
+import { normalizarCodigo } from "@/lib/codigo-grupo";
 
 export type EstadoForm = { error?: string; ok?: string } | null;
 
@@ -76,7 +77,7 @@ export async function crearPersona(_prev: EstadoForm, fd: FormData): Promise<Est
   const foto = leerFotoDelForm(fd);
   if (foto.accion === "error") return { error: foto.error };
 
-  const id = await crearUsuario({ ...r.data, pin: pin.data, rol });
+  const id = await crearUsuario(admin.grupo_id, { ...r.data, pin: pin.data, rol });
   await aplicarFoto(id, foto);
   await registrarAuditoria(sql, { actor_id: admin.id, accion: "crear_usuario", user_id: id });
   redirect("/admin");
@@ -86,7 +87,7 @@ export async function editarPersona(_prev: EstadoForm, fd: FormData): Promise<Es
   const admin = await requerirAdmin();
   const id = String(fd.get("id") ?? "");
   if (!esUuid(id)) return { error: "Persona inválida." };
-  const antes = await usuarioPorId(id);
+  const antes = await usuarioPorId(id, admin.grupo_id);
   if (!antes) return { error: "Esa persona no existe." };
 
   const r = esquemaDatosUsuario.safeParse(leerForm(fd, CAMPOS_PERSONA));
@@ -96,7 +97,7 @@ export async function editarPersona(_prev: EstadoForm, fd: FormData): Promise<Es
 
   // Que nunca quede el grupo sin admin
   const dejaDeSerAdmin = antes.rol === "admin" && antes.activo && (rol !== "admin" || !activo);
-  if (dejaDeSerAdmin && (await cantidadAdminsActivos()) <= 1) {
+  if (dejaDeSerAdmin && (await cantidadAdminsActivos(admin.grupo_id)) <= 1) {
     return { error: "Tiene que quedar al menos un admin activo." };
   }
 
@@ -135,7 +136,7 @@ export async function editarPersona(_prev: EstadoForm, fd: FormData): Promise<Es
 export async function cerrarSesionesPersona(fd: FormData): Promise<void> {
   const admin = await requerirAdmin();
   const id = String(fd.get("id") ?? "");
-  if (!esUuid(id)) return;
+  if (!esUuid(id) || !(await usuarioPorId(id, admin.grupo_id))) return;
   await cerrarSesionesDe(id);
   await registrarAuditoria(sql, { actor_id: admin.id, accion: "cerrar_sesiones", user_id: id });
   if (id === admin.id) redirect("/login");
@@ -154,6 +155,16 @@ const entero = (min: number, max: number, nombre: string) =>
 
 const esquemaConfig = z.object({
   nombre_grupo: z.string().trim().min(1, "Poné el nombre del grupo").max(30, "Nombre del grupo: máximo 30 caracteres"),
+  codigo: z
+    .string()
+    .transform((c, ctx) => {
+      const n = normalizarCodigo(c);
+      if (!n) {
+        ctx.addIssue({ code: "custom", message: "El código tiene que tener de 2 a 12 letras o números." });
+        return z.NEVER;
+      }
+      return n;
+    }),
   tolerancia_min: entero(0, 60, "Tolerancia"),
   umbral_salida_min: entero(0, 180, "Umbral de salida"),
   horas_aviso_pinche: entero(1, 48, "Aviso de pinche"),
@@ -163,10 +174,11 @@ const esquemaConfig = z.object({
 export async function guardarConfig(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
   const admin = await requerirAdmin();
   const r = esquemaConfig.safeParse(
-    leerForm(fd, ["nombre_grupo", "tolerancia_min", "umbral_salida_min", "horas_aviso_pinche", "horas_ultimo_momento"]),
+    leerForm(fd, ["nombre_grupo", "codigo", "tolerancia_min", "umbral_salida_min", "horas_aviso_pinche", "horas_ultimo_momento"]),
   );
   if (!r.success) return { error: primerError(r.error) };
-  await guardarConfiguracion(r.data);
+  const g = await guardarConfiguracion(admin.grupo_id, r.data);
+  if (!g.ok) return { error: g.error };
   await registrarAuditoria(sql, { actor_id: admin.id, accion: "editar_configuracion", despues: JSON.stringify(r.data) });
   refresh();
   return { ok: "Configuración guardada." };

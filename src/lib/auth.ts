@@ -13,7 +13,7 @@ export const usuarioActual = cache(async (): Promise<Usuario | null> => {
   if (!datos) return null;
   await asegurarEsquema();
   const filas = await sql<Usuario[]>`
-    select id, nombre, apodo, color, telefono, cumple, rol, activo,
+    select id, grupo_id, nombre, apodo, color, telefono, cumple, rol, activo,
       case when foto is not null then foto_version end as foto_version
     from users
     where id = ${datos.uid} and activo and session_version = ${datos.sv}
@@ -50,4 +50,27 @@ export async function guardarCookieSesion(uid: string, sessionVersion: number) {
 
 export async function borrarCookieSesion() {
   (await cookies()).delete(COOKIE_SESION);
+}
+
+// ---------------------------------------------------------------------
+// Grupo elegido en este celular (para mostrar la lista de nombres al entrar)
+
+export const COOKIE_GRUPO = "pib_grupo";
+
+export async function guardarCookieGrupo(codigo: string) {
+  (await cookies()).set(COOKIE_GRUPO, codigo, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: DURACION_SESION_DIAS * 24 * 60 * 60,
+  });
+}
+
+export async function leerCookieGrupo(): Promise<string | null> {
+  return (await cookies()).get(COOKIE_GRUPO)?.value ?? null;
+}
+
+export async function borrarCookieGrupo() {
+  (await cookies()).delete(COOKIE_GRUPO);
 }

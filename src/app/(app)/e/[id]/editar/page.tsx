@@ -24,7 +24,7 @@ export default function PaginaEditar({ params }: Props) {
 async function Contenido({ params }: Props) {
   const yo = await requerirUsuario();
   const { id } = await params;
-  const [evento, personas] = await Promise.all([obtenerEvento(id), listarUsuarios()]);
+  const [evento, personas] = await Promise.all([obtenerEvento(id, yo.grupo_id), listarUsuarios(yo.grupo_id)]);
   if (!evento) notFound();
   if (!puedeGestionarEvento(evento, yo)) redirect(`/e/${id}`);
 

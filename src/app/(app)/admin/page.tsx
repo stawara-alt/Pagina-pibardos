@@ -9,6 +9,8 @@ import { requerirAdmin } from "@/lib/auth";
 import { obtenerConfiguracion } from "@/lib/datos/configuracion";
 import { listarUsuarios } from "@/lib/datos/usuarios";
 import { nombreCorto } from "@/lib/tipos";
+import { urlBase } from "@/lib/url";
+import { linkWhatsApp } from "@/lib/whatsapp/mensajes";
 
 export const metadata: Metadata = { title: "Admin" };
 
@@ -38,11 +40,31 @@ function CampoNumero({ id, etiqueta, ayuda, valor, unidad }: { id: string; etiqu
 }
 
 async function Contenido() {
-  await requerirAdmin();
-  const [personas, config] = await Promise.all([listarUsuarios({ incluirInactivos: true }), obtenerConfiguracion()]);
+  const yo = await requerirAdmin();
+  const [personas, config, base] = await Promise.all([
+    listarUsuarios(yo.grupo_id, { incluirInactivos: true }),
+    obtenerConfiguracion(yo.grupo_id),
+    urlBase(),
+  ]);
+  const linkGrupo = `${base}/g/${config.codigo}`;
+  const invitacion = `Sumate a la app de juntadas de ${config.nombre_grupo} 🍻\nEntrá acá: ${linkGrupo}\n(o escribí el código ${config.codigo})`;
 
   return (
     <>
+      <Hoja className="p-4">
+        <p className="text-sm text-apagado">Código para entrar al grupo</p>
+        <p className="font-display text-5xl leading-none font-extrabold tracking-[0.12em]">{config.codigo}</p>
+        <p className="mt-2 text-sm break-all text-apagado">{linkGrupo}</p>
+        <a
+          href={linkWhatsApp(invitacion)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`${clasesBoton.whatsapp} mt-3 w-full`}
+        >
+          Mandar el link al grupo
+        </a>
+      </Hoja>
+
       <Subtitulo
         extra={
           <Link href="/admin/personas/nueva" className="font-bold text-tinta">
@@ -76,8 +98,25 @@ async function Contenido() {
       <Subtitulo>Configuración</Subtitulo>
       <FormConAccion accion={guardarConfig} textoBoton="Guardar configuración">
         <div>
-          <Etiqueta htmlFor="nombre_grupo">Nombre del grupo</Etiqueta>
-          <input id="nombre_grupo" name="nombre_grupo" required maxLength={30} defaultValue={config.nombre_grupo} className="campo" />
+          <Etiqueta htmlFor="config-nombre_grupo">Nombre del grupo</Etiqueta>
+          <input id="config-nombre_grupo" name="nombre_grupo" required maxLength={30} defaultValue={config.nombre_grupo} className="campo" />
+        </div>
+        <div>
+          <Etiqueta htmlFor="config-codigo" ayuda="Si lo cambiás, el código y el link viejos dejan de funcionar.">
+            Código para entrar
+          </Etiqueta>
+          <input
+            id="config-codigo"
+            name="codigo"
+            required
+            minLength={2}
+            maxLength={12}
+            defaultValue={config.codigo}
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck={false}
+            className="campo w-48 font-display text-2xl font-extrabold tracking-[0.15em] uppercase"
+          />
         </div>
         <CampoNumero
           id="tolerancia_min"

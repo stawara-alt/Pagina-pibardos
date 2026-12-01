@@ -5,6 +5,7 @@ export type Respuesta = "voy" | "no_voy" | "tal_vez";
 
 export type Usuario = {
   id: string;
+  grupo_id: string;
   nombre: string;
   apodo: string | null;
   color: string;
@@ -47,7 +48,10 @@ export type CambioRsvp = {
   at: Date;
 };
 
+/** El grupo con su configuración. */
 export type Configuracion = {
+  id: string;
+  codigo: string;
   nombre_grupo: string;
   tolerancia_min: number;
   umbral_salida_min: number;

@@ -53,27 +53,108 @@ export const sql = new Proxy((() => {}) as unknown as postgres.Sql, {
 
 // ---------------------------------------------------------------------
 // Cambios de esquema que la app aplica sola (idempotentes), así nadie tiene
-// que correr SQL a mano cuando se agrega algo. Se chequea una vez por instancia.
+// que correr SQL a mano cuando se agrega algo. Se chequea una vez por instancia
+// y con un candado, por si arrancan dos servidores a la vez.
+
+/** Código del grupo al que pasan los datos que existían antes de que hubiera grupos. */
+export const CODIGO_GRUPO_INICIAL = "TS";
 
 let esquemaListo: Promise<void> | null = null;
 
-export function asegurarEsquema(): Promise<void> {
-  esquemaListo ??= (async () => {
-    const [{ falta }] = await sql<{ falta: boolean }[]>`
-      select not exists (
-        select 1 from information_schema.columns
-        where table_schema = 'public' and table_name = 'users' and column_name = 'foto_version'
-      ) as falta
-    `;
-    if (falta) {
-      await sql`
+async function existeColumna(tx: postgres.TransactionSql, tabla: string, columna: string): Promise<boolean> {
+  const [{ existe }] = await tx<{ existe: boolean }[]>`
+    select exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = ${tabla} and column_name = ${columna}
+    ) as existe
+  `;
+  return existe;
+}
+
+async function migrar(): Promise<void> {
+  // Chequeo rápido sin candado: si ya está todo, no se toca nada
+  const [{ listo }] = await sql<{ listo: boolean }[]>`
+    select
+      exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'users' and column_name = 'foto_version')
+      and exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'events' and column_name = 'grupo_id')
+      as listo
+  `;
+  if (listo) return;
+
+  await sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(424242)`;
+
+    // 1. Fotos de perfil
+    if (!(await existeColumna(tx, "users", "foto_version"))) {
+      await tx`
         alter table users
           add column if not exists foto bytea,
           add column if not exists foto_tipo text,
           add column if not exists foto_version int not null default 0
       `;
     }
-  })().catch((e) => {
+
+    // 2. Varios grupos de amigos
+    await tx`
+      create table if not exists grupos (
+        id                   uuid primary key default gen_random_uuid(),
+        codigo               text not null,
+        nombre               text not null,
+        tolerancia_min       int not null default 10,
+        umbral_salida_min    int not null default 15,
+        horas_aviso_pinche   int not null default 8,
+        horas_ultimo_momento int not null default 6,
+        creado_at            timestamptz not null default now(),
+        constraint codigo_formato check (codigo ~ '^[A-Z0-9]{2,12}$')
+      )
+    `;
+    await tx`create unique index if not exists grupos_codigo_idx on grupos (codigo)`;
+    await tx`alter table grupos enable row level security`;
+    await tx.unsafe(`
+      do $$ begin
+        if exists (select 1 from pg_roles where rolname = 'anon') then revoke all on grupos from anon; end if;
+        if exists (select 1 from pg_roles where rolname = 'authenticated') then revoke all on grupos from authenticated; end if;
+      end $$
+    `);
+
+    if (!(await existeColumna(tx, "users", "grupo_id"))) {
+      await tx`alter table users add column grupo_id uuid references grupos(id) on delete cascade`;
+      await tx`alter table events add column grupo_id uuid references grupos(id) on delete cascade`;
+      // Lo que ya existía pasa al grupo inicial, con la configuración que tenía
+      const [{ hay }] = await tx<{ hay: boolean }[]>`
+        select exists (select 1 from users) or exists (select 1 from events) as hay
+      `;
+      if (hay) {
+        const conSettings = (await tx<{ t: string | null }[]>`select to_regclass('public.settings')::text as t`)[0].t;
+        const [g] = conSettings
+          ? await tx<{ id: string }[]>`
+              insert into grupos (codigo, nombre, tolerancia_min, umbral_salida_min, horas_aviso_pinche, horas_ultimo_momento)
+              select ${CODIGO_GRUPO_INICIAL}, coalesce(s.nombre_grupo, 'Mi grupo'), coalesce(s.tolerancia_min, 10),
+                     coalesce(s.umbral_salida_min, 15), coalesce(s.horas_aviso_pinche, 8), coalesce(s.horas_ultimo_momento, 6)
+              from (select 1) x left join settings s on s.id = 1
+              on conflict (codigo) do update set codigo = excluded.codigo
+              returning id
+            `
+          : await tx<{ id: string }[]>`
+              insert into grupos (codigo, nombre) values (${CODIGO_GRUPO_INICIAL}, 'Mi grupo')
+              on conflict (codigo) do update set codigo = excluded.codigo
+              returning id
+            `;
+        await tx`update users set grupo_id = ${g.id} where grupo_id is null`;
+        await tx`update events set grupo_id = ${g.id} where grupo_id is null`;
+      }
+      await tx`alter table users alter column grupo_id set not null`;
+      await tx`alter table events alter column grupo_id set not null`;
+      await tx`create index if not exists users_grupo_idx on users (grupo_id)`;
+      await tx`create index if not exists events_grupo_idx on events (grupo_id, hora_citada)`;
+    }
+  });
+}
+
+export function asegurarEsquema(): Promise<void> {
+  esquemaListo ??= migrar().catch((e) => {
     esquemaListo = null; // que lo reintente en el próximo pedido
     throw e;
   });

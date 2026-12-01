@@ -1,6 +1,6 @@
 /**
- * Carga datos de prueba: 8 personas y ~20 juntadas del año, con respuestas,
- * llegadas, salidas y pinches (muchas cruzan la medianoche).
+ * Carga datos de prueba en el grupo TS ("Pibardos"): 8 personas y ~20 juntadas
+ * del año, con respuestas, llegadas, salidas y pinches (muchas cruzan la medianoche).
  *
  *   npm run seed            → solo si la base está vacía
  *   npm run seed -- --forzar → BORRA TODO y vuelve a cargar
@@ -96,6 +96,11 @@ const FUTURAS: Plan[] = [
 ];
 
 async function main() {
+  const [{ t }] = await sql<{ t: string | null }[]>`select to_regclass('public.grupos')::text as t`;
+  if (!t) {
+    console.error("La base no tiene la tabla de grupos: abrí la app una vez (la crea sola) o corré supabase/esquema.sql.");
+    process.exit(1);
+  }
   const [{ hay }] = await sql<{ hay: boolean }[]>`select exists(select 1 from users) as hay`;
   if (hay && !forzar) {
     console.error("La base ya tiene usuarios. Si querés BORRAR TODO y cargar los datos de prueba: npm run seed -- --forzar");
@@ -107,14 +112,17 @@ async function main() {
 
   await sql.begin(async (tx) => {
     if (forzar) {
-      await tx`truncate audit_log, attendance, rsvp_history, invitations, event_birthdays, events, users restart identity cascade`;
+      await tx`truncate audit_log, attendance, rsvp_history, invitations, event_birthdays, events, users, grupos restart identity cascade`;
     }
+    const [{ id: grupoId }] = await tx<{ id: string }[]>`
+      insert into grupos (codigo, nombre) values ('TS', 'Pibardos') returning id
+    `;
 
     const ids: string[] = [];
     for (const p of PERSONAS) {
       const [{ id }] = await tx<{ id: string }[]>`
-        insert into users (nombre, apodo, color, emoji, telefono, cumple, pin_hash, rol)
-        values (${p.nombre}, ${p.apodo}, ${p.color}, ${p.emoji}, ${p.tel}, ${p.cumple}, ${pinHash}, ${p.rol})
+        insert into users (grupo_id, nombre, apodo, color, telefono, cumple, pin_hash, rol)
+        values (${grupoId}, ${p.nombre}, ${p.apodo}, ${p.color}, ${p.tel}, ${p.cumple}, ${pinHash}, ${p.rol})
         returning id
       `;
       ids.push(id);
@@ -131,9 +139,9 @@ async function main() {
       const estado = pasada ? "pinchado" : "programado";
 
       const [{ id: eventoId }] = await tx<{ id: string }[]>`
-        insert into events (tipo, subtipo, titulo, lugar, hora_citada, fecha_fin, anfitrion_id, creado_por,
+        insert into events (grupo_id, tipo, subtipo, titulo, lugar, hora_citada, fecha_fin, anfitrion_id, creado_por,
                             usa_qr, qr_secret, hora_pinche, pinchado_por, estado, es_retroactivo, creado_at)
-        values (${plan.tipo}, ${plan.subtipo ?? null}, ${plan.titulo ?? null}, ${plan.lugar ?? null}, ${citada},
+        values (${grupoId}, ${plan.tipo}, ${plan.subtipo ?? null}, ${plan.titulo ?? null}, ${plan.lugar ?? null}, ${citada},
                 ${fechaFin}, ${plan.anfitrion !== undefined ? ids[plan.anfitrion] : null}, ${ids[creador]},
                 ${usaQr}, ${randomBytes(32).toString("hex")}, ${pinche}, ${pinche ? ids[creador] : null},
                 ${estado}, ${plan.retro ?? false},
@@ -228,7 +236,7 @@ async function main() {
   });
 
   const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from events`;
-  console.log(`Listo: ${PERSONAS.length} personas y ${n} eventos. PIN de todos: 1234 (Juan es admin).`);
+  console.log(`Listo: grupo TS con ${PERSONAS.length} personas y ${n} eventos. PIN de todos: 1234 (Juan es admin).`);
   await sql.end();
 }
 

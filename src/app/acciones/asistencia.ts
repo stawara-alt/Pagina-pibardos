@@ -17,15 +17,16 @@ import {
   type ResultadoLlegada,
 } from "@/lib/datos/asistencia";
 import { esUuid, obtenerEvento } from "@/lib/datos/eventos";
+import { listarUsuarios } from "@/lib/datos/usuarios";
 import { COOKIE_ESCANEO, MINUTOS_ESCANEO, verificarEscaneo } from "@/lib/session-token";
 import { hora } from "@/lib/time";
 
 export type MensajeLlegada = { tipo: "ok" | "aviso" | "error"; titulo: string; detalle: string };
 
-async function textoLlegada(r: ResultadoLlegada): Promise<MensajeLlegada> {
+async function textoLlegada(r: ResultadoLlegada, grupoId: string): Promise<MensajeLlegada> {
   switch (r.tipo) {
     case "llegada": {
-      const { tolerancia_min } = await obtenerConfiguracion();
+      const { tolerancia_min } = await obtenerConfiguracion(grupoId);
       return { tipo: "ok", ...mensajeLlegada(r.tardanzaMin, tolerancia_min) };
     }
     case "ya":
@@ -52,23 +53,27 @@ export async function confirmarLlegadaEscaneada(eventoId: string): Promise<Mensa
     return { tipo: "error", titulo: "Escaneá el QR", detalle: "Para marcar tu llegada, escaneá el QR del celular del anfitrión." };
   }
   almacen.delete(COOKIE_ESCANEO);
+  // El QR tiene que ser de una juntada de tu grupo
+  if (!(await obtenerEvento(eventoId, yo.grupo_id))) {
+    return { tipo: "error", titulo: "Ese QR es de otro grupo", detalle: "Entraste con una cuenta de otro grupo. Cambiá de grupo desde Vos y escaneá de nuevo." };
+  }
   const r = await registrarLlegada(eventoId, yo.id, new Date(escaneo.at), "qr");
-  return textoLlegada(r);
+  return textoLlegada(r, yo.grupo_id);
 }
 
 /** "Llegué": para el que muestra el QR (organizador de una cena o evento). */
 export async function llegueYo(eventoId: string): Promise<MensajeLlegada> {
   const yo = await requerirUsuario();
-  const evento = esUuid(eventoId) ? await obtenerEvento(eventoId) : null;
+  const evento = esUuid(eventoId) ? await obtenerEvento(eventoId, yo.grupo_id) : null;
   if (!evento || !puedeMostrarQR(evento, yo)) {
     return { tipo: "error", titulo: "No se pudo", detalle: "Solo el que muestra el QR puede marcar su llegada así." };
   }
-  return textoLlegada(await registrarLlegada(eventoId, yo.id, new Date(), "boton"));
+  return textoLlegada(await registrarLlegada(eventoId, yo.id, new Date(), "boton"), yo.grupo_id);
 }
 
 export async function abrirModoQR(eventoId: string): Promise<{ error?: string }> {
   const yo = await requerirUsuario();
-  const evento = esUuid(eventoId) ? await obtenerEvento(eventoId) : null;
+  const evento = esUuid(eventoId) ? await obtenerEvento(eventoId, yo.grupo_id) : null;
   if (!evento || !puedeMostrarQR(evento, yo)) return { error: "No podés mostrar el QR de esta juntada." };
   await abrirQR(eventoId, yo.id);
   return {};
@@ -77,6 +82,7 @@ export async function abrirModoQR(eventoId: string): Promise<{ error?: string }>
 export async function marcarSalidaAccion(eventoId: string, userId: string): Promise<{ error?: string }> {
   const yo = await requerirUsuario();
   if (!esUuid(eventoId) || !esUuid(userId)) return { error: "Datos inválidos." };
+  if (!(await obtenerEvento(eventoId, yo.grupo_id))) return { error: "Ese evento no existe." };
   const r = await marcarSalida(eventoId, userId, yo.id, new Date());
   if (!r.ok) return { error: r.error };
   refresh();
@@ -86,6 +92,7 @@ export async function marcarSalidaAccion(eventoId: string, userId: string): Prom
 export async function deshacerSalidaAccion(eventoId: string, userId: string): Promise<{ error?: string }> {
   const yo = await requerirUsuario();
   if (!esUuid(eventoId) || !esUuid(userId)) return { error: "Datos inválidos." };
+  if (!(await obtenerEvento(eventoId, yo.grupo_id))) return { error: "Ese evento no existe." };
   const r = await deshacerSalida(eventoId, userId, yo.id);
   if (!r.ok) return { error: r.error };
   refresh();
@@ -95,7 +102,7 @@ export async function deshacerSalidaAccion(eventoId: string, userId: string): Pr
 /** Pinchó: con la hora actual o con una hora cargada a mano ("HH:MM"). */
 export async function pincharAccion(eventoId: string, horaManual: string | null): Promise<{ error?: string }> {
   const yo = await requerirUsuario();
-  const evento = esUuid(eventoId) ? await obtenerEvento(eventoId) : null;
+  const evento = esUuid(eventoId) ? await obtenerEvento(eventoId, yo.grupo_id) : null;
   if (!evento) return { error: "Ese evento no existe." };
   if (!puedePinchar(evento, yo)) return { error: "Solo el que abrió el QR o un admin pueden marcar que pinchó." };
   let at = new Date();
@@ -116,7 +123,7 @@ export type EstadoForm = { error?: string; ok?: string } | null;
 export async function guardarAsistencia(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
   const yo = await requerirUsuario();
   const id = String(fd.get("id") ?? "");
-  const evento = esUuid(id) ? await obtenerEvento(id) : null;
+  const evento = esUuid(id) ? await obtenerEvento(id, yo.grupo_id) : null;
   if (!evento) return { error: "Ese evento no existe." };
   if (!puedeCorregir(evento, yo)) return { error: "Solo el creador, el anfitrión o un admin pueden corregir la asistencia." };
 
@@ -132,7 +139,9 @@ export async function guardarAsistencia(_prev: EstadoForm, fd: FormData): Promis
     }
   };
 
-  const personas = [...new Set(fd.getAll("persona").map(String))].filter(esUuid);
+  // Solo personas de este grupo
+  const delGrupo = new Set((await listarUsuarios(yo.grupo_id, { incluirInactivos: true })).map((u) => u.id));
+  const personas = [...new Set(fd.getAll("persona").map(String))].filter((x) => esUuid(x) && delGrupo.has(x));
   const filas: FilaManual[] = [];
   for (const uid of personas) {
     const fue = fd.get(`fue_${uid}`) === "on";

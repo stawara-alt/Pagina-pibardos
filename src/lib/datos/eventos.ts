@@ -41,10 +41,11 @@ export type EventoDetalle = Evento & {
   asistencias: Asistencia[];
 };
 
-export async function obtenerEvento(id: string): Promise<EventoDetalle | null> {
+/** Un evento del grupo (null si no existe o es de otro grupo). */
+export async function obtenerEvento(id: string, grupoId: string): Promise<EventoDetalle | null> {
   if (!esUuid(id)) return null;
   const [eventos, invitaciones, cumples, historial, asistencias] = await Promise.all([
-    sql<Evento[]>`select ${columnas()} from events e where e.id = ${id}`,
+    sql<Evento[]>`select ${columnas()} from events e where e.id = ${id} and e.grupo_id = ${grupoId}`,
     sql<Invitacion[]>`select user_id, rsvp, respondido_at from invitations where event_id = ${id}`,
     sql<{ user_id: string }[]>`select user_id from event_birthdays where event_id = ${id}`,
     sql<CambioRsvp[]>`select user_id, de, a, at from rsvp_history where event_id = ${id} order by at`,
@@ -71,7 +72,7 @@ export type EventoResumen = Evento & {
   fui: boolean;
 };
 
-function consultaResumen(userId: string, filtro: Fragment, orden: "asc" | "desc", limite?: number) {
+function consultaResumen(grupoId: string, userId: string, filtro: Fragment, orden: "asc" | "desc", limite?: number) {
   return sql<EventoResumen[]>`
     select ${columnas()},
       count(i.user_id) filter (where i.rsvp = 'voy')::int     as van,
@@ -86,7 +87,7 @@ function consultaResumen(userId: string, filtro: Fragment, orden: "asc" | "desc"
       exists(select 1 from attendance a where a.event_id = e.id and a.user_id = ${userId}) as fui
     from events e
     left join invitations i on i.event_id = e.id
-    where ${filtro}
+    where e.grupo_id = ${grupoId} and ${filtro}
     group by e.id
     order by e.hora_citada ${orden === "asc" ? sql`asc` : sql`desc`}
     ${limite ? sql`limit ${limite}` : sql``}
@@ -94,13 +95,14 @@ function consultaResumen(userId: string, filtro: Fragment, orden: "asc" | "desc"
 }
 
 /** Eventos que todavía no terminaron (próximos o en curso), del más cercano al más lejano. */
-export function listarVigentes(userId: string, limite?: number) {
-  return consultaResumen(userId, vigente(), "asc", limite);
+export function listarVigentes(grupoId: string, userId: string, limite?: number) {
+  return consultaResumen(grupoId, userId, vigente(), "asc", limite);
 }
 
 /** Eventos que ya terminaron o se cancelaron, del año indicado, del más reciente al más viejo. */
-export function listarPasados(userId: string, desde: Date, hasta: Date) {
+export function listarPasados(grupoId: string, userId: string, desde: Date, hasta: Date) {
   return consultaResumen(
+    grupoId,
     userId,
     sql`not (${vigente()}) and e.hora_citada >= ${desde} and e.hora_citada < ${hasta}`,
     "desc",
@@ -108,8 +110,9 @@ export function listarPasados(userId: string, desde: Date, hasta: Date) {
 }
 
 /** Próximo evento vigente al que estoy invitado (o null). */
-export async function proximoEventoPara(userId: string): Promise<EventoResumen | null> {
+export async function proximoEventoPara(grupoId: string, userId: string): Promise<EventoResumen | null> {
   const filas = await consultaResumen(
+    grupoId,
     userId,
     sql`${vigente()} and exists (select 1 from invitations x where x.event_id = e.id and x.user_id = ${userId})`,
     "asc",
@@ -119,10 +122,10 @@ export async function proximoEventoPara(userId: string): Promise<EventoResumen |
 }
 
 /** Años que tienen eventos (para el filtro de la lista). */
-export async function aniosConEventos(): Promise<number[]> {
+export async function aniosConEventos(grupoId: string): Promise<number[]> {
   const filas = await sql<{ anio: number }[]>`
     select distinct extract(year from hora_citada at time zone 'America/Argentina/Buenos_Aires')::int as anio
-    from events order by anio desc
+    from events where grupo_id = ${grupoId} order by anio desc
   `;
   return filas.map((f) => f.anio);
 }
@@ -155,14 +158,19 @@ export async function registrarAuditoria(
   `;
 }
 
-export async function crearEvento(datos: DatosEvento, creadoPor: string, opciones: { retroactivo?: boolean } = {}): Promise<string> {
+export async function crearEvento(
+  grupoId: string,
+  datos: DatosEvento,
+  creadoPor: string,
+  opciones: { retroactivo?: boolean } = {},
+): Promise<string> {
   const secreto = randomBytes(32).toString("hex");
   const retro = opciones.retroactivo ?? false;
   return sql.begin(async (tx) => {
     const [{ id }] = await tx<{ id: string }[]>`
-      insert into events (tipo, subtipo, titulo, lugar, hora_citada, fecha_fin, anfitrion_id,
+      insert into events (grupo_id, tipo, subtipo, titulo, lugar, hora_citada, fecha_fin, anfitrion_id,
                           creado_por, usa_qr, qr_secret, notas, es_retroactivo)
-      values (${datos.tipo}, ${datos.subtipo}, ${datos.titulo}, ${datos.lugar}, ${datos.hora_citada},
+      values (${grupoId}, ${datos.tipo}, ${datos.subtipo}, ${datos.titulo}, ${datos.lugar}, ${datos.hora_citada},
               ${datos.fecha_fin}, ${datos.anfitrion_id}, ${creadoPor}, ${retro ? false : datos.usa_qr}, ${secreto},
               ${datos.notas}, ${retro})
       returning id

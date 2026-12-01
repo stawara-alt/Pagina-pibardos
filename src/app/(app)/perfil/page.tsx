@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { cerrarSesion } from "@/app/acciones/sesion";
+import { cambiarDeGrupo, cerrarSesion } from "@/app/acciones/sesion";
 import { actualizarMiPerfil, cambiarMiPin } from "@/app/acciones/usuarios";
 import { Avatar } from "@/components/Avatar";
 import { CamposPersona } from "@/components/CamposPersona";
@@ -47,26 +47,39 @@ async function Contenido() {
       <Subtitulo>Cambiar PIN</Subtitulo>
       <FormConAccion accion={cambiarMiPin} textoBoton="Cambiar PIN" limpiarAlGuardar>
         <div>
-          <Etiqueta htmlFor="pin_actual">PIN actual</Etiqueta>
-          <input id="pin_actual" name="pin_actual" type="password" inputMode="numeric" pattern="\d{4}" maxLength={4} required className="campo text-center tracking-[0.5em]" autoComplete="current-password" />
+          <Etiqueta htmlFor="perfil-pin_actual">PIN actual</Etiqueta>
+          <input id="perfil-pin_actual" name="pin_actual" type="password" inputMode="numeric" pattern="\d{4}" maxLength={4} required className="campo text-center tracking-[0.5em]" autoComplete="current-password" />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <Etiqueta htmlFor="pin">PIN nuevo</Etiqueta>
-            <input id="pin" name="pin" type="password" inputMode="numeric" pattern="\d{4}" maxLength={4} required className="campo text-center tracking-[0.5em]" autoComplete="new-password" />
+            <Etiqueta htmlFor="perfil-pin">PIN nuevo</Etiqueta>
+            <input id="perfil-pin" name="pin" type="password" inputMode="numeric" pattern="\d{4}" maxLength={4} required className="campo text-center tracking-[0.5em]" autoComplete="new-password" />
           </div>
           <div>
-            <Etiqueta htmlFor="pin2">Repetilo</Etiqueta>
-            <input id="pin2" name="pin2" type="password" inputMode="numeric" pattern="\d{4}" maxLength={4} required className="campo text-center tracking-[0.5em]" autoComplete="new-password" />
+            <Etiqueta htmlFor="perfil-pin2">Repetilo</Etiqueta>
+            <input id="perfil-pin2" name="pin2" type="password" inputMode="numeric" pattern="\d{4}" maxLength={4} required className="campo text-center tracking-[0.5em]" autoComplete="new-password" />
           </div>
         </div>
       </FormConAccion>
 
-      <form action={cerrarSesion} className="mt-10">
-        <button type="submit" className={`${clasesBoton.peligro} w-full`}>
-          Cerrar sesión en este celular
-        </button>
-      </form>
+      <div className="mt-10 space-y-3">
+        <form action={cerrarSesion}>
+          <button type="submit" className={`${clasesBoton.peligro} w-full`}>
+            Cerrar sesión en este celular
+          </button>
+        </form>
+        <form action={cambiarDeGrupo}>
+          <button type="submit" className={`${clasesBoton.secundario} w-full`}>
+            Cambiar de grupo
+          </button>
+        </form>
+        <p className="text-center text-xs text-apagado">
+          ¿Querés armar otro grupo?{" "}
+          <Link href="/crear" className="font-bold text-tinta">
+            Crear un grupo nuevo
+          </Link>
+        </p>
+      </div>
     </>
   );
 }

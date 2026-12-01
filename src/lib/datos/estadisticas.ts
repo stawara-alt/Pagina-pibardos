@@ -9,12 +9,17 @@ export type EventoEstadistica = EventoCalculo & Pick<Evento, "titulo" | "subtipo
  * Eventos cerrados (pinchados) del rango, con todo lo necesario para calcular.
  * Los cancelados y los que todavía no se cerraron no cuentan.
  */
-export async function eventosParaCalculo(desde: Date, hasta: Date, tipo?: TipoEvento | null): Promise<EventoEstadistica[]> {
+export async function eventosParaCalculo(
+  grupoId: string,
+  desde: Date,
+  hasta: Date,
+  tipo?: TipoEvento | null,
+): Promise<EventoEstadistica[]> {
   const eventos = await sql<Omit<EventoEstadistica, "invitaciones" | "asistencias" | "historial">[]>`
     select id, tipo, subtipo, titulo, lugar, hora_citada, hora_pinche, usa_qr, anfitrion_id, creado_por,
       coalesce((select array_agg(b.user_id) from event_birthdays b where b.event_id = events.id), '{}') as cumpleaneros
     from events
-    where estado = 'pinchado' and hora_citada >= ${desde} and hora_citada < ${hasta}
+    where grupo_id = ${grupoId} and estado = 'pinchado' and hora_citada >= ${desde} and hora_citada < ${hasta}
       ${tipo ? sql`and tipo = ${tipo}` : sql``}
     order by hora_citada
   `;
@@ -55,12 +60,12 @@ export type Festejo = Pick<Evento, "id" | "hora_citada" | "tipo" | "subtipo" | "
 };
 
 /** Cumpleaños festejados en eventos del rango (los cancelados no cuentan). */
-export async function festejosDeCumple(desde: Date, hasta: Date): Promise<Festejo[]> {
+export async function festejosDeCumple(grupoId: string, desde: Date, hasta: Date): Promise<Festejo[]> {
   return sql<Festejo[]>`
     select b.user_id, e.id, e.hora_citada, e.tipo, e.subtipo, e.titulo, e.lugar, e.anfitrion_id, e.estado
     from event_birthdays b
     join events e on e.id = b.event_id
-    where e.estado <> 'cancelado' and e.hora_citada >= ${desde} and e.hora_citada < ${hasta}
+    where e.grupo_id = ${grupoId} and e.estado <> 'cancelado' and e.hora_citada >= ${desde} and e.hora_citada < ${hasta}
     order by e.hora_citada
   `;
 }

@@ -21,7 +21,7 @@ export default function PaginaNuevo() {
 
 async function Contenido() {
   const yo = await requerirUsuario();
-  const personas = await listarUsuarios();
+  const personas = await listarUsuarios(yo.grupo_id);
   // Por defecto: el próximo viernes a las 21:30, en lo de quien la crea
   const hoy = new Date();
   const hastaViernes = (5 - diaDeSemana(hoy) + 7) % 7;

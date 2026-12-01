@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { AYUDA_TELEFONO } from "@/lib/telefono";
 import { COLORES, MESES, partesCumple } from "@/lib/validacion";
 import { SelectorFoto } from "./SelectorFoto";
@@ -15,17 +16,19 @@ type Valores = {
 
 /** Campos comunes para crear o editar una persona (sin JS: inputs nativos). */
 export function CamposPersona({ valores = {}, conPin = false }: { valores?: Valores; conPin?: boolean }) {
+  const prefijo = useId();
+  const id = (n: string) => `${prefijo}-${n}`;
   const colorActual = valores.color ?? COLORES[0].hex;
   const cumple = partesCumple(valores.cumple);
   return (
     <>
       <div>
-        <Etiqueta htmlFor="nombre">Nombre</Etiqueta>
-        <input id="nombre" name="nombre" required maxLength={40} defaultValue={valores.nombre ?? ""} className="campo" autoComplete="off" />
+        <Etiqueta htmlFor={id("nombre")}>Nombre</Etiqueta>
+        <input id={id("nombre")} name="nombre" required maxLength={40} defaultValue={valores.nombre ?? ""} className="campo" autoComplete="off" />
       </div>
       <div>
-        <Etiqueta htmlFor="apodo">Apodo</Etiqueta>
-        <input id="apodo" name="apodo" maxLength={20} defaultValue={valores.apodo ?? ""} className="campo" autoComplete="off" />
+        <Etiqueta htmlFor={id("apodo")}>Apodo</Etiqueta>
+        <input id={id("apodo")} name="apodo" maxLength={20} defaultValue={valores.apodo ?? ""} className="campo" autoComplete="off" />
       </div>
       <SelectorFoto persona={{ ...valores, color: colorActual }} />
       <fieldset>
@@ -46,10 +49,10 @@ export function CamposPersona({ valores = {}, conPin = false }: { valores?: Valo
         </div>
       </fieldset>
       <div>
-        <Etiqueta htmlFor="telefono" ayuda={AYUDA_TELEFONO}>
+        <Etiqueta htmlFor={id("telefono")} ayuda={AYUDA_TELEFONO}>
           WhatsApp
         </Etiqueta>
-        <input id="telefono" name="telefono" inputMode="tel" defaultValue={valores.telefono ?? ""} className="campo" autoComplete="off" />
+        <input id={id("telefono")} name="telefono" inputMode="tel" defaultValue={valores.telefono ?? ""} className="campo" autoComplete="off" />
       </div>
       <fieldset>
         <legend className="mb-1.5 text-sm font-bold">Cumpleaños</legend>
@@ -75,12 +78,12 @@ export function CamposPersona({ valores = {}, conPin = false }: { valores?: Valo
       {conPin && (
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <Etiqueta htmlFor="pin">PIN</Etiqueta>
-            <input id="pin" name="pin" required inputMode="numeric" pattern="\d{4}" maxLength={4} type="password" className="campo text-center tracking-[0.5em]" autoComplete="new-password" />
+            <Etiqueta htmlFor={id("pin")}>PIN</Etiqueta>
+            <input id={id("pin")} name="pin" required inputMode="numeric" pattern="\d{4}" maxLength={4} type="password" className="campo text-center tracking-[0.5em]" autoComplete="new-password" />
           </div>
           <div>
-            <Etiqueta htmlFor="pin2">Repetí el PIN</Etiqueta>
-            <input id="pin2" name="pin2" required inputMode="numeric" pattern="\d{4}" maxLength={4} type="password" className="campo text-center tracking-[0.5em]" autoComplete="new-password" />
+            <Etiqueta htmlFor={id("pin2")}>Repetí el PIN</Etiqueta>
+            <input id={id("pin2")} name="pin2" required inputMode="numeric" pattern="\d{4}" maxLength={4} type="password" className="campo text-center tracking-[0.5em]" autoComplete="new-password" />
           </div>
         </div>
       )}

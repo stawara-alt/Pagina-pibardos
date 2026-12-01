@@ -48,9 +48,9 @@ async function Contenido({ params, searchParams }: Props) {
   const { id } = await params;
   const { nuevo } = await searchParams;
   const [evento, usuarios, config, base] = await Promise.all([
-    obtenerEvento(id),
-    listarUsuarios({ incluirInactivos: true }),
-    obtenerConfiguracion(),
+    obtenerEvento(id, yo.grupo_id),
+    listarUsuarios(yo.grupo_id, { incluirInactivos: true }),
+    obtenerConfiguracion(yo.grupo_id),
     urlBase(),
   ]);
   if (!evento) notFound();

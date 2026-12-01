@@ -316,13 +316,13 @@ export async function guardarAsistenciaManual(
 }
 
 /** Juntadas que siguen abiertas pasadas las horas de aviso desde la hora citada. */
-export async function eventosSinCerrar(horasAviso: number) {
+export async function eventosSinCerrar(grupoId: string, horasAviso: number) {
   return sql<
     { id: string; tipo: TipoEvento; subtipo: string | null; titulo: string | null; lugar: string | null; hora_citada: Date; anfitrion_id: string | null; creado_por: string; qr_abierto_por: string | null }[]
   >`
     select id, tipo, subtipo, titulo, lugar, hora_citada, anfitrion_id, creado_por, qr_abierto_por
     from events
-    where estado in ('programado', 'en_curso')
+    where grupo_id = ${grupoId} and estado in ('programado', 'en_curso')
       and coalesce(fecha_fin, hora_citada) + make_interval(hours => ${horasAviso}) < now()
     order by hora_citada
   `;

@@ -14,7 +14,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const yo = await usuarioActual();
   if (!yo) return Response.json({ error: "Tenés que entrar a la app." }, { status: 401, headers: sinCache });
   const { id } = await params;
-  const evento = esUuid(id) ? await obtenerEvento(id) : null;
+  const evento = esUuid(id) ? await obtenerEvento(id, yo.grupo_id) : null;
   if (!evento || !puedeMostrarQR(evento, yo)) {
     return Response.json({ error: "No podés mostrar este QR." }, { status: 403, headers: sinCache });
   }
