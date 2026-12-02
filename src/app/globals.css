@@ -47,7 +47,9 @@ body {
   border-radius: 6px;
 }
 
-/* Inputs nativos con el mismo tamaño en todos lados (y sin zoom en iPhone: 16px) */
+/* Inputs nativos con el mismo tamaño en todos lados (y sin zoom en iPhone: 16px).
+   En la capa de componentes, así las clases de Tailwind (w-28, text-xl…) pueden ajustarlo. */
+@layer components {
 .campo {
   display: block;
   width: 100%;
@@ -63,6 +65,7 @@ body {
   border-color: var(--color-tinta);
   outline: none;
   box-shadow: 0 0 0 3px var(--color-tinta-50);
+}
 }
 
 @media (prefers-reduced-motion: reduce) {

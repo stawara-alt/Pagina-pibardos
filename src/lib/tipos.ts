@@ -50,6 +50,12 @@ export type CambioRsvp = {
 
 /** El grupo con su configuración. */
 export type Configuracion = {
+  /** Cuánto vale cada cosa en la tabla (los de fábrica si el grupo no los cambió). */
+  puntos: import("./calculos/puntos").ValoresPuntos;
+  /** true si el grupo cambió los puntos de fábrica. */
+  puntos_propios: boolean;
+  /** Desde cuándo cuenta el "conteo actual" (si se reinició), o null. */
+  conteo_desde: Date | null;
   id: string;
   codigo: string;
   nombre_grupo: string;

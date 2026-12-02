@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { desdeInputs } from "../time";
-import { PUNTOS, puntosTardanza, tablaGeneral } from "./puntos";
+import { PUNTOS, PUNTOS_POR_DEFECTO, leerPuntos, normalizarPuntos, puntosTardanza, sonDeFabrica, tablaGeneral } from "./puntos";
 import type { ConfigReglas, EventoCalculo } from "./reglas";
 
 const config: ConfigReglas = { tolerancia_min: 10, umbral_salida_min: 15, horas_ultimo_momento: 6 };
@@ -168,5 +168,50 @@ describe("tablaGeneral", () => {
 
   it("sin eventos, tabla vacía", () => {
     expect(tablaGeneral([], config)).toEqual({ filas: [], ultimoEventoId: null });
+  });
+});
+
+describe("puntos propios del grupo", () => {
+  it("sin nada guardado son los de fábrica; lo que falta o está mal también", () => {
+    expect(normalizarPuntos(null)).toEqual(PUNTOS_POR_DEFECTO);
+    const p = normalizarPuntos({ casa: 5, asistencia: "mucho", planton: 1000, tardePorBloque: 3, topeTarde: -10 });
+    expect(p.casa).toBe(5);
+    expect(p.asistencia).toBe(PUNTOS_POR_DEFECTO.asistencia);
+    expect(p.planton).toBe(PUNTOS_POR_DEFECTO.planton);
+    expect(p.tardePorBloque).toBe(PUNTOS_POR_DEFECTO.tardePorBloque); // llegar tarde no puede sumar
+    expect(p.topeTarde).toBe(-10);
+    expect(sonDeFabrica(p)).toBe(false);
+    expect(sonDeFabrica(normalizarPuntos({}))).toBe(true);
+  });
+
+  it("lee lo que escribió el admin y avisa qué está mal", () => {
+    const crudo = Object.fromEntries(Object.entries(PUNTOS_POR_DEFECTO).map(([k, v]) => [k, String(v)]));
+    expect(leerPuntos(crudo)).toEqual({ ok: true, puntos: PUNTOS_POR_DEFECTO });
+    expect(leerPuntos({ ...crudo, planton: "−12" })).toMatchObject({ ok: true, puntos: { planton: -12 } });
+    expect(leerPuntos({ ...crudo, casa: "2.5" }).ok).toBe(false);
+    expect(leerPuntos({ ...crudo, casa: "" }).ok).toBe(false);
+    expect(leerPuntos({ ...crudo, casa: "150" }).ok).toBe(false);
+    const r = leerPuntos({ ...crudo, topeTarde: "2" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("negativo");
+    expect(leerPuntos({ ...crudo, casa: "-0" })).toMatchObject({ ok: true, puntos: { casa: 0 } });
+  });
+
+  it("la tabla usa los puntos del grupo", () => {
+    const citada = h("2026-11-07", "21:30");
+    const e = evento("e", "2026-11-07", {
+      anfitrion_id: "juan",
+      invitaciones: [
+        { user_id: "juan", rsvp: "voy" },
+        { user_id: "tomi", rsvp: "voy" },
+      ],
+      asistencias: [llego("tomi", citada, 100)], // Tomi llega 100 min tarde
+    });
+    const propios = { ...PUNTOS_POR_DEFECTO, asistencia: 1, casa: 50, tardePorBloque: -2, topeTarde: -20 };
+    const pts = Object.fromEntries(tablaGeneral([e], { ...config, puntos: propios }).filas.map((f) => [f.userId, f.puntos]));
+    // Juan: fue (1) + casa (50). Tomi: fue (1) + cumplió (2) + tarde: 90 min de exceso = 6 bloques × −2 = −12 + apagó la luz (3)
+    expect(pts.juan).toBe(1 + 50);
+    expect(pts.tomi).toBe(1 + 2 - 12 + 3);
+    expect(puntosTardanza(300, 10, propios)).toBe(-20);
   });
 });

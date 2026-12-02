@@ -106,6 +106,12 @@ Cada vez que se suben cambios a GitHub, Vercel publica la versión nueva solo, e
 
 **iPhone:** la cámara abre el link del QR en Safari. Si alguien nunca entró a la app desde Safari, la primera vez le va a pedir el PIN (después queda guardado un año). La llegada se registra igual con la hora del escaneo, aunque tarde en poner el PIN.
 
+## Puntos y estadísticas
+
+- **Puntos editables:** en **Admin → Puntos de la tabla**, cada admin puede cambiar cuánto suma o resta cada cosa (ir, poner casa, llegar tarde, plantón…). Números enteros entre −100 y 100; lo de llegar tarde va en negativo. Al guardar se recalcula toda la tabla, también con las juntadas pasadas. **Volver a los puntos de siempre** deja los de fábrica. En Números, "Cómo se calculan los puntos" muestra los del grupo.
+- **Períodos:** en **Números** se elige qué contar: un **año**, un **mes** de ese año, **Histórico** (todo desde la primera juntada) o **Desde el reinicio**. Se puede combinar con el tipo (en casa, cenas, especiales) y vale para la tabla, los premios, por persona y los gráficos.
+- **Reiniciar el conteo:** en **Admin → Reiniciar el conteo**. Arranca una tabla nueva desde ese momento (por ejemplo, una temporada nueva) y Números pasa a mostrar "Desde el reinicio". **No se borra nada:** lo de antes sigue en cada mes, cada año y en Histórico. Se puede sacar el reinicio.
+
 ## Instalarla como app
 
 La página **también** es una app: se instala desde el navegador, queda con su ícono en el celular y se abre a pantalla completa, sin la barra del navegador. No pasa por ninguna tienda y la página sigue andando igual para el que no la instale (es la misma: lo que cambies en una se ve en la otra, y cada actualización llega sola).
@@ -129,6 +135,8 @@ Funciona como Splitwise, dentro de la app (sección **Cuentas** abajo, o **+ Agr
 Las tablas nuevas se crean solas la primera vez que se abre la app: no hay que tocar Supabase.
 
 ## Cosas para saber
+
+**Borrar juntadas canceladas (admins).** En **Eventos**, deslizá una juntada cancelada hacia la izquierda: aparece un tachito; tocalo y confirmá con **¿Borrar?**. También desde la juntada: **Borrar del todo**. Se borra con sus respuestas; si tenía gastos, quedan en Cuentas sin juntada. Solo se pueden borrar las canceladas.
 
 **Salir.** Arriba de todo dice **Juntadas**: al tocarlo se cierra la sesión y vuelve a la pantalla principal (¿Cuál es tu grupo?). A la derecha está el nombre del grupo y tu foto, que lleva a tu perfil.
 

@@ -1,9 +1,10 @@
 // Sistema de puntos y tabla general.
-// Los valores están todos acá para poder ajustarlos fácil.
+// Estos son los valores de fábrica: cada grupo los puede cambiar desde Admin
+// (se guardan en grupos.puntos y llegan acá en config.puntos).
 
 import { participaciones, type ConfigReglas, type EventoCalculo, type Participacion } from "./reglas";
 
-export const PUNTOS = {
+export const PUNTOS_POR_DEFECTO = {
   /** Ir a la juntada. */
   asistencia: 10,
   /** Ir a un festejo de cumpleaños (también el cumpleañero) o a un viaje/escapada: lo que más vale. */
@@ -30,7 +31,75 @@ export const PUNTOS = {
   sinResponder: -2,
   /** Decir "Voy" y cumplir. (Decir "No voy" y aparecer no suma extra: el que confirma bien vale más.) */
   cumplio: 2,
-} as const;
+};
+
+export type ClavePuntos = keyof typeof PUNTOS_POR_DEFECTO;
+export type ValoresPuntos = Record<ClavePuntos, number>;
+
+/** Los de fábrica (se mantiene el nombre viejo). */
+export const PUNTOS: ValoresPuntos = PUNTOS_POR_DEFECTO;
+
+/** Config para calcular la tabla: las reglas del grupo y, si las cambió, sus puntos. */
+export type ConfigPuntos = ConfigReglas & { puntos?: ValoresPuntos };
+
+export const LIMITE_PUNTOS = 100;
+
+/** Lo que el admin puede cambiar, en el orden en que se muestra. */
+export const CAMPOS_PUNTOS: { clave: ClavePuntos; texto: string; ayuda?: string; soloNegativo?: true }[] = [
+  { clave: "asistenciaEspecial", texto: "Ir a un cumpleaños o a un viaje/escapada", ayuda: "En vez de lo de ir a una juntada común." },
+  { clave: "asistencia", texto: "Ir a cualquier otra juntada" },
+  { clave: "cumplio", texto: "Decir que vas y cumplir" },
+  { clave: "casa", texto: "Poner casa", ayuda: "Además de lo que suma por ir." },
+  { clave: "organizo", texto: "Organizar una cena o salida y ir" },
+  { clave: "puntual", texto: "Llegar puntual" },
+  { clave: "apagoLaLuz", texto: "Quedarse hasta que pincha" },
+  { clave: "tardePorBloque", texto: "Llegar tarde: por cada 15 min", ayuda: "Pasada la tolerancia. Va en negativo.", soloNegativo: true },
+  { clave: "topeTarde", texto: "Llegar tarde: lo máximo que resta", ayuda: "Por juntada. Va en negativo.", soloNegativo: true },
+  { clave: "seFueAntes", texto: "Irse antes" },
+  { clave: "sinResponder", texto: "No responder" },
+  { clave: "bajada", texto: "Bajarse a último momento" },
+  { clave: "planton", texto: "Decir que iba y no ir" },
+];
+
+function valorValido(clave: ClavePuntos, v: unknown): v is number {
+  const campo = CAMPOS_PUNTOS.find((c) => c.clave === clave);
+  return (
+    typeof v === "number" &&
+    Number.isInteger(v) &&
+    Math.abs(v) <= LIMITE_PUNTOS &&
+    !(campo?.soloNegativo && v > 0)
+  );
+}
+
+/** Puntos guardados (o null) → puntos completos: lo que falte o esté mal, de fábrica. */
+export function normalizarPuntos(guardados: unknown): ValoresPuntos {
+  const r = { ...PUNTOS_POR_DEFECTO };
+  if (guardados && typeof guardados === "object") {
+    for (const clave of Object.keys(r) as ClavePuntos[]) {
+      const v = (guardados as Record<string, unknown>)[clave];
+      if (valorValido(clave, v)) r[clave] = v;
+    }
+  }
+  return r;
+}
+
+/** Lee lo que escribió el admin (texto de cada campo). */
+export function leerPuntos(crudo: Record<string, string | null | undefined>): { ok: true; puntos: ValoresPuntos } | { ok: false; error: string } {
+  const r = { ...PUNTOS_POR_DEFECTO };
+  for (const campo of CAMPOS_PUNTOS) {
+    const t = (crudo[campo.clave] ?? "").trim().replace("−", "-");
+    if (!/^[-+]?\d{1,3}$/.test(t)) return { ok: false, error: `Poné un número entero en “${campo.texto}”.` };
+    const v = Number(t);
+    if (Math.abs(v) > LIMITE_PUNTOS) return { ok: false, error: `“${campo.texto}”: entre −${LIMITE_PUNTOS} y ${LIMITE_PUNTOS}.` };
+    if (campo.soloNegativo && v > 0) return { ok: false, error: `“${campo.texto}” tiene que ser 0 o negativo.` };
+    r[campo.clave] = v === 0 ? 0 : v; // sin "-0"
+  }
+  return { ok: true, puntos: r };
+}
+
+export function sonDeFabrica(p: ValoresPuntos): boolean {
+  return (Object.keys(PUNTOS_POR_DEFECTO) as ClavePuntos[]).every((k) => p[k] === PUNTOS_POR_DEFECTO[k]);
+}
 
 export const CONCEPTOS = [
   { clave: "cumple", texto: "Fue a un cumpleaños" },
@@ -51,14 +120,15 @@ export const CONCEPTOS = [
 export type Concepto = (typeof CONCEPTOS)[number]["clave"];
 
 /** Puntos por llegar tarde: -1 cada 15 min (o fracción) pasada la tolerancia, con tope. */
-export function puntosTardanza(tardanzaMin: number, toleranciaMin: number): number {
+export function puntosTardanza(tardanzaMin: number, toleranciaMin: number, PUNTOS: ValoresPuntos = PUNTOS_POR_DEFECTO): number {
   const exceso = tardanzaMin - toleranciaMin;
   if (exceso <= 0) return 0;
   return Math.max(PUNTOS.topeTarde, PUNTOS.tardePorBloque * Math.ceil(exceso / 15));
 }
 
 /** Puntos de una persona en un evento, por concepto. */
-export function puntosDe(p: Participacion, config: ConfigReglas): Partial<Record<Concepto, number>> {
+export function puntosDe(p: Participacion, config: ConfigPuntos): Partial<Record<Concepto, number>> {
+  const PUNTOS = config.puntos ?? PUNTOS_POR_DEFECTO;
   const r: Partial<Record<Concepto, number>> = {};
   if (p.fue) {
     if (p.categoria === "cumple") r.cumple = PUNTOS.asistenciaEspecial;
@@ -68,7 +138,7 @@ export function puntosDe(p: Participacion, config: ConfigReglas): Partial<Record
   if (p.esAnfitrion) r.casa = PUNTOS.casa;
   if (p.organizo) r.organizo = PUNTOS.organizo;
   if (p.tardanzaMin !== null) {
-    if (p.llegoTarde) r.tarde = puntosTardanza(p.tardanzaMin, config.tolerancia_min);
+    if (p.llegoTarde) r.tarde = puntosTardanza(p.tardanzaMin, config.tolerancia_min, PUNTOS);
     else r.puntual = PUNTOS.puntual;
   }
   if (p.apagoLaLuz) r.apagoLaLuz = PUNTOS.apagoLaLuz;
@@ -105,7 +175,7 @@ function vacio(userId: string): FilaTabla {
   return { userId, puntos: 0, invitado: 0, fue: 0, casas: 0, planton: 0, conceptos, tardanzaPromedio: null, ultima: null, posicion: 0, cambio: null };
 }
 
-function calcular(eventos: EventoCalculo[], config: ConfigReglas): FilaTabla[] {
+function calcular(eventos: EventoCalculo[], config: ConfigPuntos): FilaTabla[] {
   const filas = new Map<string, FilaTabla>();
   const tardanzas = new Map<string, number[]>();
 
@@ -150,7 +220,7 @@ export type TablaGeneral = {
 };
 
 /** Tabla general con el movimiento respecto de antes de la última juntada. */
-export function tablaGeneral(eventos: EventoCalculo[], config: ConfigReglas): TablaGeneral {
+export function tablaGeneral(eventos: EventoCalculo[], config: ConfigPuntos): TablaGeneral {
   const ordenados = [...eventos].sort((a, b) => a.hora_citada.getTime() - b.hora_citada.getTime());
   const filas = calcular(ordenados, config);
   const ultimo = ordenados[ordenados.length - 1];

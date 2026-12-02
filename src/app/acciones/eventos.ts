@@ -3,9 +3,10 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requerirUsuario } from "@/lib/auth";
+import { requerirAdmin, requerirUsuario } from "@/lib/auth";
 import {
   actualizarEvento,
+  borrarEventoCancelado,
   cancelarEvento,
   crearEvento,
   esUuid,
@@ -15,6 +16,8 @@ import {
   type DatosEvento,
 } from "@/lib/datos/eventos";
 import { listarUsuarios } from "@/lib/datos/usuarios";
+import { mapaUsuarios, titulo } from "@/lib/eventos-ui";
+import { diaMes } from "@/lib/time";
 import { puedeGestionarEvento } from "@/lib/permisos";
 import { desdeInputs } from "@/lib/time";
 import type { Respuesta } from "@/lib/tipos";
@@ -158,4 +161,22 @@ export async function reactivarEventoAccion(fd: FormData): Promise<void> {
   if (!evento || !puedeGestionarEvento(evento, yo)) redirect("/eventos");
   await reactivarEvento(id, yo.id);
   redirect(`/e/${id}`);
+}
+
+/** Solo admins: borrar una juntada cancelada (desde la lista, deslizando, o desde la juntada). */
+export async function borrarCanceladaAccion(id: string): Promise<{ error?: string }> {
+  const admin = await requerirAdmin();
+  if (!esUuid(id)) return { error: "Esa juntada no existe." };
+  const evento = await obtenerEvento(id, admin.grupo_id);
+  if (!evento) return { error: "Esa juntada ya no existe." };
+  if (evento.estado !== "cancelado") return { error: "Solo se pueden borrar las juntadas canceladas." };
+  const mapa = mapaUsuarios(await listarUsuarios(admin.grupo_id, { incluirInactivos: true }));
+  await borrarEventoCancelado(id, admin.grupo_id, admin.id, `${titulo(evento, mapa)} (${diaMes(evento.hora_citada)})`);
+  refresh();
+  return {};
+}
+
+export async function borrarCanceladaDesdeLaJuntada(fd: FormData): Promise<void> {
+  const r = await borrarCanceladaAccion(String(fd.get("id") ?? ""));
+  if (!r.error) redirect("/eventos");
 }

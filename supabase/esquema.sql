@@ -27,6 +27,8 @@ create table grupos (
   umbral_salida_min    int not null default 15,
   horas_aviso_pinche   int not null default 8,
   horas_ultimo_momento int not null default 6,
+  puntos               jsonb,                      -- puntos de la tabla si el grupo los cambió (si no, los de fábrica)
+  conteo_desde         timestamptz,                -- si se reinició el conteo de estadísticas, desde cuándo
   creado_at            timestamptz not null default now(),
   constraint codigo_formato check (codigo ~ '^[A-Z0-9]{2,12}$')
 );

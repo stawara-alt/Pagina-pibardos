@@ -272,3 +272,13 @@ export async function responder(eventoId: string, userId: string, respuesta: Res
     return { ok: true, cambio: true } as const;
   });
 }
+
+/** Borra del todo una juntada cancelada (respuestas, asistencias, cumples). Los gastos quedan, sin juntada. */
+export async function borrarEventoCancelado(id: string, grupoId: string, actor: string, descripcion: string): Promise<boolean> {
+  return sql.begin(async (tx) => {
+    const borrados = await tx`delete from events where id = ${id} and grupo_id = ${grupoId} and estado = 'cancelado' returning id`;
+    if (borrados.length === 0) return false;
+    await registrarAuditoria(tx, { actor_id: actor, accion: "borrar_evento", campo: "evento", antes: descripcion });
+    return true;
+  });
+}

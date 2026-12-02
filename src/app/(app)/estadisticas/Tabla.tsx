@@ -1,6 +1,6 @@
 import { Avatar } from "@/components/Avatar";
 import { Hoja } from "@/components/ui";
-import { CONCEPTOS, PUNTOS, type FilaTabla, type TablaGeneral } from "@/lib/calculos/puntos";
+import { CONCEPTOS, type FilaTabla, type TablaGeneral } from "@/lib/calculos/puntos";
 import type { EventoEstadistica } from "@/lib/datos/estadisticas";
 import { titulo } from "@/lib/eventos-ui";
 import { diaCorto } from "@/lib/time";
@@ -22,6 +22,7 @@ export function Tabla({
   yoId: string;
 }) {
   const ultimo = eventos.find((e) => e.id === tabla.ultimoEventoId);
+  const PUNTOS = config.puntos;
   return (
     <>
       <p className="mb-3 text-sm text-apagado">
@@ -62,6 +63,7 @@ export function Tabla({
             Cuentan solo las juntadas cerradas. Las canceladas no suman ni restan. Puntual es llegar hasta {config.tolerancia_min}{" "}
             min tarde; irse antes es irse más de {config.umbral_salida_min} min antes del pinche (se cambian en Admin).
           </p>
+          {config.puntos_propios && <p className="mb-3 font-semibold">Estos puntos los eligió el grupo (se cambian en Admin).</p>}
           <ul className="space-y-1.5">
             <ReglaPuntos texto="Ir a un cumpleaños (o festejar el tuyo)" pts={PUNTOS.asistenciaEspecial} />
             <ReglaPuntos texto="Ir a un viaje o escapada" pts={PUNTOS.asistenciaEspecial} />
@@ -70,7 +72,7 @@ export function Tabla({
             <ReglaPuntos texto="Poner casa (además de ir)" pts={PUNTOS.casa} />
             <ReglaPuntos texto="Organizar una cena o salida y ir" pts={PUNTOS.organizo} />
             <ReglaPuntos texto="Llegar puntual" pts={PUNTOS.puntual} />
-            <ReglaPuntos texto="Llegar tarde, cada 15 min pasada la tolerancia (máx. −5)" pts={PUNTOS.tardePorBloque} />
+            <ReglaPuntos texto={`Llegar tarde, cada 15 min pasada la tolerancia (máx. ${firmado(PUNTOS.topeTarde)})`} pts={PUNTOS.tardePorBloque} />
             <ReglaPuntos texto="Quedarse hasta que pincha" pts={PUNTOS.apagoLaLuz} />
             <ReglaPuntos texto="Irse antes" pts={PUNTOS.seFueAntes} />
             <ReglaPuntos texto="No responder" pts={PUNTOS.sinResponder} />
@@ -80,7 +82,7 @@ export function Tabla({
           <p className="mt-3 text-apagado">
             El anfitrión no suma por puntualidad ni por quedarse: está en su casa. Decir que no e ir igual no suma extra: vale
             más avisar bien. Un viaje es un evento especial que diga “viaje” o “escapada” en de qué se trata. Si un viaje
-            es además un cumpleaños, suma 30 (no 60). En eventos sin QR cuenta si fuiste y cómo respondiste. Empate: gana el
+            es además un cumpleaños, suma {PUNTOS.asistenciaEspecial} (no {PUNTOS.asistenciaEspecial * 2}). En eventos sin QR cuenta si fuiste y cómo respondiste. Empate: gana el
             que fue a más juntadas.
           </p>
         </Hoja>

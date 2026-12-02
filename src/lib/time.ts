@@ -150,6 +150,14 @@ export function rangoAnio(a: number): { desde: Date; hasta: Date } {
   };
 }
 
+/** Un mes en hora argentina: del 1 a las 00:00 al 1 del mes siguiente. */
+export function rangoMes(a: number, m: number): { desde: Date; hasta: Date } {
+  return {
+    desde: new Date(new TZDate(a, m - 1, 1, TZ).getTime()),
+    hasta: new Date(new TZDate(a, m, 1, TZ).getTime()),
+  };
+}
+
 /** Suma días respetando la hora local. */
 export function sumarDias(fecha: Date, dias: number): Date {
   return new Date(addDays(new TZDate(fecha.getTime(), TZ), dias).getTime());

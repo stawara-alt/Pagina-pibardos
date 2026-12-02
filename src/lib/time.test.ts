@@ -12,6 +12,7 @@ import {
   minutosEntre,
   proximoCumple,
   rangoAnio,
+  rangoMes,
 } from "./time";
 
 describe("desdeInputs", () => {
@@ -80,6 +81,15 @@ describe("rangoAnio", () => {
     const { desde, hasta } = rangoAnio(2026);
     expect(desde.toISOString()).toBe("2026-01-01T03:00:00.000Z");
     expect(hasta.toISOString()).toBe("2027-01-01T03:00:00.000Z");
+  });
+});
+
+describe("rangoMes", () => {
+  it("de la medianoche argentina del 1 a la del 1 del mes siguiente (diciembre pasa de año)", () => {
+    const nov = rangoMes(2026, 11);
+    expect(nov.desde.toISOString()).toBe("2026-11-01T03:00:00.000Z");
+    expect(nov.hasta.toISOString()).toBe("2026-12-01T03:00:00.000Z");
+    expect(rangoMes(2026, 12).hasta.toISOString()).toBe("2027-01-01T03:00:00.000Z");
   });
 });
 

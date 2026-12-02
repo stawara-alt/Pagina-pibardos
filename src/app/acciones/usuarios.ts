@@ -4,7 +4,8 @@ import bcrypt from "bcryptjs";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { guardarCookieSesion, requerirAdmin, requerirUsuario } from "@/lib/auth";
-import { guardarConfiguracion } from "@/lib/datos/configuracion";
+import { guardarConfiguracion, guardarConteoDesde, guardarPuntos } from "@/lib/datos/configuracion";
+import { CAMPOS_PUNTOS, leerPuntos } from "@/lib/calculos/puntos";
 import { esUuid, registrarAuditoria } from "@/lib/datos/eventos";
 import {
   actualizarDatosUsuario,
@@ -216,4 +217,37 @@ export async function rechazarPedidoAccion(fd: FormData): Promise<void> {
   const id = String(fd.get("id") ?? "");
   if (esUuid(id)) await rechazarPedido(id, admin.grupo_id);
   refresh();
+}
+
+/** Cuánto vale cada cosa en la tabla general del grupo. */
+export async function guardarPuntosAccion(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
+  const admin = await requerirAdmin();
+  const r = leerPuntos(leerForm(fd, CAMPOS_PUNTOS.map((c) => c.clave)));
+  if (!r.ok) return { error: r.error };
+  await guardarPuntos(admin.grupo_id, r.puntos);
+  await registrarAuditoria(sql, { actor_id: admin.id, accion: "editar_puntos", despues: JSON.stringify(r.puntos) });
+  refresh();
+  return { ok: "Listo: la tabla ya se calcula con estos puntos." };
+}
+
+export async function puntosDeFabricaAccion(): Promise<void> {
+  const admin = await requerirAdmin();
+  await guardarPuntos(admin.grupo_id, null);
+  await registrarAuditoria(sql, { actor_id: admin.id, accion: "editar_puntos", despues: "de fábrica" });
+  redirect("/admin?puntos=fabrica#puntos");
+}
+
+/** Arranca el conteo de estadísticas de cero desde ahora. No borra nada. */
+export async function reiniciarConteoAccion(): Promise<void> {
+  const admin = await requerirAdmin();
+  await guardarConteoDesde(admin.grupo_id, new Date());
+  await registrarAuditoria(sql, { actor_id: admin.id, accion: "reiniciar_conteo" });
+  redirect("/admin?conteo=reiniciado#conteo");
+}
+
+export async function deshacerReinicioAccion(): Promise<void> {
+  const admin = await requerirAdmin();
+  await guardarConteoDesde(admin.grupo_id, null);
+  await registrarAuditoria(sql, { actor_id: admin.id, accion: "deshacer_reinicio_conteo" });
+  redirect("/admin?conteo=deshecho#conteo");
 }

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { cancelarEventoAccion, reactivarEventoAccion } from "@/app/acciones/eventos";
+import { borrarCanceladaDesdeLaJuntada, cancelarEventoAccion, reactivarEventoAccion } from "@/app/acciones/eventos";
 import { AvisosWhatsApp } from "@/components/AvisosWhatsApp";
 import { Avatar } from "@/components/Avatar";
 import { EnVivo, type PersonaEnVivo } from "@/components/EnVivo";
@@ -318,6 +318,20 @@ async function Contenido({ params, searchParams }: Props) {
                 Volver a programarlo
               </button>
             </form>
+          )}
+          {evento.estado === "cancelado" && yo.rol === "admin" && (
+            <details className="group">
+              <summary className={`${clasesBoton.peligro} w-full cursor-pointer list-none`}>Borrar del todo</summary>
+              <form action={borrarCanceladaDesdeLaJuntada} className="mt-3 rounded-xl bg-novoy-50 p-4">
+                <input type="hidden" name="id" value={evento.id} />
+                <p className="mb-3 text-sm">
+                  Desaparece de la lista con sus respuestas. Si tenía gastos, quedan en Cuentas (sin juntada).
+                </p>
+                <button type="submit" className="min-h-11 w-full rounded-xl bg-novoy px-4 font-bold text-white">
+                  Sí, borrarla
+                </button>
+              </form>
+            </details>
           )}
         </section>
       )}

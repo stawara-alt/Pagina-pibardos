@@ -84,6 +84,8 @@ async function migrar(): Promise<void> {
       and to_regclass('public.pagos') is not null
       and exists (select 1 from information_schema.columns
               where table_schema = 'public' and table_name = 'users' and column_name = 'pendiente')
+      and exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'grupos' and column_name = 'conteo_desde')
       as listo
   `;
   if (listo) return;
@@ -198,6 +200,10 @@ async function migrar(): Promise<void> {
     await tx`create index if not exists pagos_grupo_idx on pagos (grupo_id, at desc)`;
     // 4. Pedidos para entrar: la persona se anota sola y queda pendiente hasta que un admin la aprueba
     await tx`alter table users add column if not exists pendiente boolean not null default false`;
+
+    // 5. Puntos propios de cada grupo y reinicio del conteo de estadísticas
+    await tx`alter table grupos add column if not exists puntos jsonb`;
+    await tx`alter table grupos add column if not exists conteo_desde timestamptz`;
 
     for (const tabla of ["gastos", "gasto_partes", "pagos"]) {
       await tx.unsafe(`alter table ${tabla} enable row level security`);

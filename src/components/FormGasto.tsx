@@ -8,7 +8,12 @@ import { Etiqueta, Mensaje, clasesBoton } from "./ui";
 import { formatearPesos, parsearMonto, repartirIgual } from "@/lib/cuentas";
 import { nombreCorto, type Usuario } from "@/lib/tipos";
 
-export type OpcionEvento = { id: string; etiqueta: string; fecha: string; participantes: string[] };
+export type OpcionEvento = {
+  id: string;
+  etiqueta: string;
+  fecha: string;
+  participantes: string[];
+};
 
 export type ValoresGasto = {
   id?: string;
@@ -35,7 +40,10 @@ export function FormGasto({
   volver: string;
   textoBoton: string;
 }) {
-  const [estado, enviar, pendiente] = useActionState<EstadoForm, FormData>(guardarGastoAccion, null);
+  const [estado, enviar, pendiente] = useActionState<EstadoForm, FormData>(
+    guardarGastoAccion,
+    null,
+  );
   const prefijo = useId();
   const id = (n: string) => `${prefijo}-${n}`;
 
@@ -52,10 +60,16 @@ export function FormGasto({
   const resumen = (() => {
     if (!total.ok || elegidos.length === 0) return null;
     if (modo === "iguales") {
-      const cada = repartirIgual(total.centavos, elegidos.map((p) => p.id));
+      const cada = repartirIgual(
+        total.centavos,
+        elegidos.map((p) => p.id),
+      );
       const max = cada[0].monto;
       const min = cada[cada.length - 1].monto;
-      return { tipo: "ok" as const, texto: `${formatearPesos(max)} cada uno${min !== max ? ` (a algunos, ${formatearPesos(min)})` : ""}` };
+      return {
+        tipo: "ok" as const,
+        texto: `${formatearPesos(max)} cada uno${min !== max ? ` (a algunos, ${formatearPesos(min)})` : ""}`,
+      };
     }
     let suma = 0;
     for (const p of elegidos) {
@@ -66,8 +80,15 @@ export function FormGasto({
     }
     const dif = total.centavos - suma;
     if (dif === 0) return { tipo: "ok" as const, texto: "Da justo." };
-    if (dif > 0) return { tipo: "falta" as const, texto: `Faltan ${formatearPesos(dif)} por repartir.` };
-    return { tipo: "falta" as const, texto: `Te pasaste por ${formatearPesos(-dif)}.` };
+    if (dif > 0)
+      return {
+        tipo: "falta" as const,
+        texto: `Faltan ${formatearPesos(dif)} por repartir.`,
+      };
+    return {
+      tipo: "falta" as const,
+      texto: `Te pasaste por ${formatearPesos(-dif)}.`,
+    };
   })();
 
   function elegirEvento(nuevo: string) {
@@ -81,7 +102,9 @@ export function FormGasto({
   }
 
   function alternar(uid: string) {
-    setMarcados((m) => (m.includes(uid) ? m.filter((x) => x !== uid) : [...m, uid]));
+    setMarcados((m) =>
+      m.includes(uid) ? m.filter((x) => x !== uid) : [...m, uid],
+    );
   }
 
   return (
@@ -113,7 +136,10 @@ export function FormGasto({
       <div>
         <Etiqueta htmlFor={id("monto")}>Cuánto</Etiqueta>
         <div className="flex items-center gap-2">
-          <span className="font-display text-3xl font-bold text-apagado" aria-hidden>
+          <span
+            className="font-display text-3xl font-bold text-apagado"
+            aria-hidden
+          >
             $
           </span>
           <input
@@ -128,13 +154,20 @@ export function FormGasto({
             autoComplete="off"
           />
         </div>
-        {monto.trim() !== "" && !total.ok && <p className="mt-1 text-sm font-semibold text-novoy">{total.error}</p>}
+        {monto.trim() !== "" && !total.ok && (
+          <p className="mt-1 text-sm font-semibold text-novoy">{total.error}</p>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <div>
           <Etiqueta htmlFor={id("pagado_por")}>Pagó</Etiqueta>
-          <select id={id("pagado_por")} name="pagado_por" defaultValue={valores.pagado_por} className="campo">
+          <select
+            id={id("pagado_por")}
+            name="pagado_por"
+            defaultValue={valores.pagado_por}
+            className="campo"
+          >
             {personas.map((p) => (
               <option key={p.id} value={p.id}>
                 {nombreCorto(p)}
@@ -157,10 +190,19 @@ export function FormGasto({
       </div>
 
       <div>
-        <Etiqueta htmlFor={id("event_id")} ayuda="Si es de una juntada, se marcan solos los que fueron.">
+        <Etiqueta
+          htmlFor={id("event_id")}
+          ayuda="Si es de una juntada, se marcan solos los que fueron."
+        >
           De qué juntada
         </Etiqueta>
-        <select id={id("event_id")} name="event_id" value={eventoId} onChange={(e) => elegirEvento(e.target.value)} className="campo">
+        <select
+          id={id("event_id")}
+          name="event_id"
+          value={eventoId}
+          onChange={(e) => elegirEvento(e.target.value)}
+          className="campo"
+        >
           <option value="">Ninguna en particular</option>
           {eventos.map((e) => (
             <option key={e.id} value={e.id}>
@@ -174,10 +216,18 @@ export function FormGasto({
         <legend className="mb-1.5 flex w-full items-baseline justify-between text-sm font-bold">
           Entre quiénes
           <span className="flex gap-3 font-semibold">
-            <button type="button" className="min-h-10 text-tinta" onClick={() => setMarcados(personas.map((p) => p.id))}>
+            <button
+              type="button"
+              className="min-h-10 text-tinta"
+              onClick={() => setMarcados(personas.map((p) => p.id))}
+            >
               Todos
             </button>
-            <button type="button" className="min-h-10 text-tinta" onClick={() => setMarcados([])}>
+            <button
+              type="button"
+              className="min-h-10 text-tinta"
+              onClick={() => setMarcados([])}
+            >
               Nadie
             </button>
           </span>
@@ -234,22 +284,29 @@ export function FormGasto({
             {elegidos.map((p) => (
               <li key={p.id} className="flex items-center gap-3 px-3 py-2">
                 <Avatar persona={p} tamanio="sm" />
-                <label htmlFor={id(`parte-${p.id}`)} className="flex-1 font-semibold">
+                <label
+                  htmlFor={id(`parte-${p.id}`)}
+                  className="flex-1 font-semibold"
+                >
                   {nombreCorto(p)}
                 </label>
                 <span className="text-apagado" aria-hidden>
                   $
                 </span>
-                <input
-                  id={id(`parte-${p.id}`)}
-                  name={`parte_${p.id}`}
-                  inputMode="decimal"
-                  value={partes[p.id] ?? ""}
-                  onChange={(e) => setPartes((x) => ({ ...x, [p.id]: e.target.value }))}
-                  placeholder="0"
-                  className="campo w-32 text-right"
-                  autoComplete="off"
-                />
+                <div className="w-32 shrink-0">
+                  <input
+                    id={id(`parte-${p.id}`)}
+                    name={`parte_${p.id}`}
+                    inputMode="decimal"
+                    value={partes[p.id] ?? ""}
+                    onChange={(e) =>
+                      setPartes((x) => ({ ...x, [p.id]: e.target.value }))
+                    }
+                    placeholder="0"
+                    className="campo text-right"
+                    autoComplete="off"
+                  />
+                </div>
               </li>
             ))}
           </ul>
@@ -259,7 +316,9 @@ export function FormGasto({
           <p
             aria-live="polite"
             className={`mt-3 rounded-xl px-4 py-3 text-sm font-bold ${
-              resumen.tipo === "ok" ? "bg-tinta-50 text-tinta-oscura" : "bg-talvez-50 text-texto"
+              resumen.tipo === "ok"
+                ? "bg-tinta-50 text-tinta-oscura"
+                : "bg-talvez-50 text-texto"
             }`}
           >
             {modo === "iguales" ? `Entre ${elegidos.length}: ` : ""}
@@ -269,7 +328,11 @@ export function FormGasto({
       </fieldset>
 
       {estado?.error && <Mensaje tipo="error">{estado.error}</Mensaje>}
-      <button type="submit" disabled={pendiente} className={`${clasesBoton.primario} w-full`}>
+      <button
+        type="submit"
+        disabled={pendiente}
+        className={`${clasesBoton.primario} w-full`}
+      >
         {pendiente ? "Guardando…" : textoBoton}
       </button>
     </form>
