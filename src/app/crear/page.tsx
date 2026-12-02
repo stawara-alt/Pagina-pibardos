@@ -28,7 +28,7 @@ async function Contenido() {
     <>
       <Titulo volver={{ href: "/login", texto: "Entrar a un grupo" }}>Crear un grupo</Titulo>
       <p className="-mt-2 mb-5 text-apagado">
-        Para registrar las juntadas de tu grupo de amigos. Vos vas a ser el admin y después sumás a los demás.
+        Para registrar las juntadas de tu grupo de amigos. Vos vas a ser el admin: los demás entran con el código, piden entrar y vos los aprobás.
       </p>
       {yo && (
         <p className="mb-5 rounded-xl border border-linea bg-tinta-50 px-4 py-3 text-sm font-semibold text-tinta-oscura">

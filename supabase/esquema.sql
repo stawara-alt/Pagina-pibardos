@@ -45,6 +45,7 @@ create table users (
   pin_hash          text not null,
   rol               rol_usuario not null default 'normal',
   activo            boolean not null default true,
+  pendiente         boolean not null default false,  -- pidió entrar y espera que un admin lo apruebe
   intentos_fallidos int not null default 0,
   bloqueado_hasta   timestamptz,
   session_version   int not null default 1,   -- subirlo cierra todas sus sesiones

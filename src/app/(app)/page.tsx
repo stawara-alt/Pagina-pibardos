@@ -11,7 +11,7 @@ import { resumenCuentas } from "@/lib/datos/cuentas";
 import { proximoEventoPara, type EventoResumen } from "@/lib/datos/eventos";
 import { eventosSinCerrar } from "@/lib/datos/asistencia";
 import { puedeCorregir, puedePinchar } from "@/lib/asistencia";
-import { listarUsuarios } from "@/lib/datos/usuarios";
+import { listarPendientes, listarUsuarios } from "@/lib/datos/usuarios";
 import { emoji, etiquetaEstado, mapaUsuarios, titulo } from "@/lib/eventos-ui";
 import { motivoNoResponder } from "@/lib/permisos";
 import { diaLargo, hora, proximoCumple } from "@/lib/time";
@@ -29,11 +29,12 @@ export default function Inicio() {
 async function Contenido() {
   const yo = await requerirUsuario();
   const config = await obtenerConfiguracion(yo.grupo_id);
-  const [proximo, usuarios, abiertas, cuentas] = await Promise.all([
+  const [proximo, usuarios, abiertas, cuentas, pedidos] = await Promise.all([
     proximoEventoPara(yo.grupo_id, yo.id),
     listarUsuarios(yo.grupo_id),
     eventosSinCerrar(yo.grupo_id, config.horas_aviso_pinche),
     resumenCuentas(yo.grupo_id),
+    yo.rol === "admin" ? listarPendientes(yo.grupo_id) : Promise.resolve([]),
   ]);
   const miSaldo = cuentas.saldos.get(yo.id) ?? 0;
   // Juntadas que ya deberían haber pinchado y que me toca cerrar
@@ -51,6 +52,28 @@ async function Contenido() {
   return (
     <>
       <h1 className="mb-5 font-display text-5xl leading-[0.9] font-extrabold">Hola, {nombreCorto(yo)}</h1>
+
+      {pedidos.length > 0 && (
+        <Link
+          href="/admin#pedidos"
+          className="mb-3 flex items-center gap-3 rounded-2xl border border-talvez/40 bg-talvez-50 px-4 py-3"
+        >
+          <span className="flex shrink-0 -space-x-2">
+            {pedidos.slice(0, 3).map((p) => (
+              <Avatar key={p.id} persona={p} tamanio="sm" className="ring-2 ring-talvez-50" />
+            ))}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-bold">
+              {pedidos.length === 1 ? `${nombreCorto(pedidos[0])} pidió entrar` : `${pedidos.length} pidieron entrar`} al grupo
+            </span>
+            <span className="block text-sm text-apagado">Tocá para aprobar o rechazar.</span>
+          </span>
+          <span className="font-bold text-tinta" aria-hidden>
+            ›
+          </span>
+        </Link>
+      )}
 
       {paraCerrar.map((e) => (
         <Link

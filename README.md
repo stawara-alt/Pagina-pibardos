@@ -73,11 +73,13 @@ Guardá esa dirección completa: es tu `DATABASE_URL`.
 
 1. Abrí la dirección de la app en el celular. Te pregunta **¿Cuál es tu grupo?**
 2. Tocá **Crear un grupo nuevo**: ponele nombre y un código corto (de 2 a 12 letras o números, por ejemplo `TS`), y cargá tu cuenta. Vas a ser el admin.
-3. Entrá a **Vos → Admin → Sumar persona** y cargá al resto del grupo, cada uno con su PIN de 4 números (después cada uno lo puede cambiar desde su perfil).
-4. En **Admin** está el código y el link directo del grupo (por ejemplo `pagina-pibardos.vercel.app/g/TS`). Tocá **Mandar el link al grupo** para pasarlo por WhatsApp. Con el link entran directo a su grupo; si no, escriben el código. Después cada uno elige su nombre, pone su PIN y queda adentro (la sesión dura un año).
+3. En **Admin** está el código y el link directo del grupo (por ejemplo `pagina-pibardos.vercel.app/g/TS`). Tocá **Mandar el link al grupo** para pasarlo por WhatsApp.
+4. Cada uno entra con el link (o escribiendo el código), toca **Pedir entrar**, carga sus datos y elige su PIN. Vos lo **aprobás** desde **Admin** (en el Inicio te aparece un aviso cuando alguien pidió entrar). Una vez aprobado, elige su nombre de la lista, pone su PIN y queda adentro (la sesión dura un año).
+5. Si alguien no puede hacerlo solo, también lo podés cargar vos: **Vos → Admin → Sumar persona**.
 
 ## Varios grupos
 
+- **Entrar a un grupo por primera vez:** con el código o el link, **Pedir entrar**. La persona queda "esperando aprobación" (aparece aparte en la lista y todavía no puede entrar ni la invitan a nada) hasta que un admin toca **Aprobar**. **Rechazar** borra el pedido. Si alguien ya usa ese nombre o apodo en el grupo, no deja pedir de nuevo.
 - Cada grupo tiene su propio código, sus personas, sus juntadas, su configuración (tolerancia, etc.) y sus números. Desde un grupo no se ve nada de otro: ni nombres, ni juntadas, ni estadísticas.
 - **Entrar:** escribiendo el código (sin importar mayúsculas: `ts` también anda) o con el link `/g/CÓDIGO`. Si alguien abre el link de una juntada, la app ya sabe de qué grupo es y le muestra directamente la lista de su grupo.
 - **Crear otro grupo:** desde la pantalla de entrada (**Crear un grupo nuevo**) o desde **Vos → Crear un grupo nuevo**. El que lo crea queda como admin.

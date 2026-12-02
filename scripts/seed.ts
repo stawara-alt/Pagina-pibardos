@@ -237,6 +237,17 @@ async function main() {
     for (const p of PASADAS) await crear(p, true);
     for (const p of FUTURAS) await crear(p, false);
 
+    // Alguien que pidió entrar y espera que un admin lo apruebe
+    const conPedidos = (await tx`
+      select 1 from information_schema.columns where table_name = 'users' and column_name = 'pendiente'
+    `).length > 0;
+    if (conPedidos) {
+      await tx`
+        insert into users (grupo_id, nombre, apodo, color, telefono, pin_hash, rol, activo, pendiente)
+        values (${grupoId}, 'Patricio Sosa', 'Pato', '#0369A1', '5491134567809', ${pinHash}, 'normal', false, true)
+      `;
+    }
+
     // Cuentas compartidas (si la base ya tiene las tablas: las crea la app al abrirse)
     const conCuentas = (await tx<{ t: string | null }[]>`select to_regclass('public.pagos')::text as t`)[0].t;
     if (conCuentas) {

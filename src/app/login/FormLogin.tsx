@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useId, useState, useSyncExternalStore, useTransition } from "react";
 import { cambiarDeGrupo, iniciarSesion } from "@/app/acciones/sesion";
 import { Avatar } from "@/components/Avatar";
@@ -22,6 +23,7 @@ const sinSuscripcion = () => () => {};
 
 export function FormLogin({
   personas,
+  pendientes,
   admins,
   base,
   next,
@@ -29,6 +31,7 @@ export function FormLogin({
   codigo,
 }: {
   personas: Persona[];
+  pendientes: Persona[];
   admins: string[];
   base: string;
   next: string;
@@ -39,7 +42,9 @@ export function FormLogin({
   const ultimoId = useSyncExternalStore(sinSuscripcion, leerUltimo, () => null);
   // undefined = todavía no eligió nadie a mano: se usa el recordado
   const [elegidaAMano, setElegida] = useState<Persona | null | undefined>(undefined);
-  const elegida = elegidaAMano === undefined ? (personas.find((p) => p.id === ultimoId) ?? null) : elegidaAMano;
+  const elegida =
+    elegidaAMano === undefined ? (personas.find((p) => p.id === ultimoId) ?? pendientes.find((p) => p.id === ultimoId) ?? null) : elegidaAMano;
+  const esperando = !!elegida && pendientes.some((p) => p.id === elegida.id);
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pendiente, startTransition] = useTransition();
@@ -78,14 +83,14 @@ export function FormLogin({
 
   // Teclado físico (compu)
   useEffect(() => {
-    if (!elegida) return;
+    if (!elegida || esperando) return;
     const onKey = (e: KeyboardEvent) => {
       if (/^\d$/.test(e.key)) tocar(e.key);
       else if (e.key === "Backspace") borrar();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [elegida, tocar, borrar]);
+  }, [elegida, esperando, tocar, borrar]);
 
   if (!elegida) {
     return (
@@ -119,7 +124,52 @@ export function FormLogin({
             </li>
           ))}
         </ul>
+        {pendientes.length > 0 && (
+          <>
+            <p className="mt-5 mb-2 text-sm font-semibold text-apagado">Esperando que un admin los apruebe</p>
+            <ul className="grid grid-cols-2 gap-2.5">
+              {pendientes.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => setElegida(p)}
+                    aria-label={`Soy ${nombreCorto(p)} (pedido pendiente)`}
+                    className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-dashed border-linea px-3 text-left font-semibold text-apagado hover:border-tinta"
+                  >
+                    <Avatar persona={p} tamanio="sm" className="opacity-60" />
+                    <span className="truncate">{nombreCorto(p)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <div className="mt-6 rounded-2xl border border-linea bg-hoja p-4 text-center">
+          <p className="text-sm text-apagado">¿No estás en la lista?</p>
+          <Link href="/login/unirme" className={`${clasesBoton.secundario} mt-2 w-full`}>
+            Pedir entrar a {grupo}
+          </Link>
+        </div>
       </>
+    );
+  }
+
+  if (esperando) {
+    const aviso = `¡Hola! Soy ${nombreCorto(elegida)}: pedí entrar a ${grupo} en Juntadas. ¿Me aprobás? Se hace acá: ${base}/admin`;
+    return (
+      <div className="flex flex-1 flex-col items-center text-center">
+        <Avatar persona={elegida} tamanio="xl" />
+        <h1 className="mt-3 font-display text-4xl font-extrabold">{nombreCorto(elegida)}</h1>
+        <button type="button" onClick={() => setElegida(null)} className="mt-1 min-h-10 text-sm font-semibold text-tinta">
+          No soy yo
+        </button>
+        <p className="mt-6 rounded-2xl border border-talvez/40 bg-talvez-50 px-4 py-3 font-semibold">
+          Tu pedido para entrar está esperando que un admin lo apruebe. Cuando te aprueben, entrás con el PIN que elegiste.
+        </p>
+        <a href={linkWhatsApp(aviso)} target="_blank" rel="noopener noreferrer" className={`${clasesBoton.whatsapp} mt-4 w-full`}>
+          Avisarle a un admin por WhatsApp
+        </a>
+      </div>
     );
   }
 

@@ -8,6 +8,8 @@ import { guardarConfiguracion } from "@/lib/datos/configuracion";
 import { esUuid, registrarAuditoria } from "@/lib/datos/eventos";
 import {
   actualizarDatosUsuario,
+  aprobarPedido,
+  rechazarPedido,
   cambiarPin,
   cambiarRolYEstado,
   cantidadAdminsActivos,
@@ -197,4 +199,21 @@ export async function ponerPinNuevo(_prev: EstadoForm, fd: FormData): Promise<Es
   await cambiarPin(id, pin);
   await registrarAuditoria(sql, { actor_id: admin.id, accion: "cambiar_pin", user_id: id });
   return { ok: "Listo. Pasale el PIN nuevo por WhatsApp: ya puede entrar (y si quiere, lo cambia desde Vos)." };
+}
+
+/** Aprobar a alguien que pidió entrar al grupo. */
+export async function aprobarPedidoAccion(fd: FormData): Promise<void> {
+  const admin = await requerirAdmin();
+  const id = String(fd.get("id") ?? "");
+  const persona = esUuid(id) ? await aprobarPedido(id, admin.grupo_id) : null;
+  if (persona) await registrarAuditoria(sql, { actor_id: admin.id, accion: "aprobar_pedido", user_id: id });
+  redirect(persona ? `/admin?aprobado=${id}` : "/admin");
+}
+
+/** Rechazar un pedido para entrar (se borra). */
+export async function rechazarPedidoAccion(fd: FormData): Promise<void> {
+  const admin = await requerirAdmin();
+  const id = String(fd.get("id") ?? "");
+  if (esUuid(id)) await rechazarPedido(id, admin.grupo_id);
+  refresh();
 }

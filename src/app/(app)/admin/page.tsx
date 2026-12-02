@@ -1,25 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { guardarConfig } from "@/app/acciones/usuarios";
+import { aprobarPedidoAccion, guardarConfig, rechazarPedidoAccion } from "@/app/acciones/usuarios";
 import { Avatar } from "@/components/Avatar";
 import { FormConAccion } from "@/components/FormConAccion";
-import { Cargando, Etiqueta, Hoja, Subtitulo, Titulo, clasesBoton } from "@/components/ui";
+import { Cargando, Etiqueta, Hoja, Mensaje, Subtitulo, Titulo, clasesBoton } from "@/components/ui";
 import { requerirAdmin } from "@/lib/auth";
 import { obtenerConfiguracion } from "@/lib/datos/configuracion";
-import { listarUsuarios } from "@/lib/datos/usuarios";
+import { listarPendientes, listarUsuarios } from "@/lib/datos/usuarios";
+import { mostrarTelefono } from "@/lib/telefono";
 import { nombreCorto } from "@/lib/tipos";
 import { urlBase } from "@/lib/url";
 import { linkWhatsApp } from "@/lib/whatsapp/mensajes";
 
 export const metadata: Metadata = { title: "Admin" };
 
-export default function PaginaAdmin() {
+type Props = { searchParams: Promise<{ aprobado?: string }> };
+
+export default function PaginaAdmin(props: Props) {
   return (
     <>
       <Titulo volver={{ href: "/perfil", texto: "Tu perfil" }}>Admin</Titulo>
       <Suspense fallback={<Cargando />}>
-        <Contenido />
+        <Contenido {...props} />
       </Suspense>
     </>
   );
@@ -39,23 +42,87 @@ function CampoNumero({ id, etiqueta, ayuda, valor, unidad }: { id: string; etiqu
   );
 }
 
-async function Contenido() {
+async function Contenido({ searchParams }: Props) {
   const yo = await requerirAdmin();
-  const [personas, config, base] = await Promise.all([
+  const { aprobado } = await searchParams;
+  const [personas, pedidos, config, base] = await Promise.all([
     listarUsuarios(yo.grupo_id, { incluirInactivos: true }),
+    listarPendientes(yo.grupo_id),
     obtenerConfiguracion(yo.grupo_id),
     urlBase(),
   ]);
+  const recienAprobado = aprobado ? personas.find((p) => p.id === aprobado) : undefined;
   const linkGrupo = `${base}/g/${config.codigo}`;
   const adminsActivos = personas.filter((p) => p.activo && p.rol === "admin").length;
-  const invitacion = `Sumate a la app de juntadas de ${config.nombre_grupo} 🍻\nEntrá acá: ${linkGrupo}\n(o escribí el código ${config.codigo})`;
+  const invitacion =
+    `Sumate a la app de juntadas de ${config.nombre_grupo} 🍻\nEntrá acá: ${linkGrupo}\n(o escribí el código ${config.codigo})\n` +
+    `Si no estás en la lista, tocá "Pedir entrar", cargá tus datos y te apruebo.`;
 
   return (
     <>
+      {recienAprobado && (
+        <div className="mb-4 space-y-2">
+          <Mensaje tipo="ok">Listo: {nombreCorto(recienAprobado)} ya es parte del grupo y puede entrar con su PIN.</Mensaje>
+          {recienAprobado.telefono && (
+            <a
+              href={linkWhatsApp(`¡Listo ${nombreCorto(recienAprobado)}! Ya podés entrar a Juntadas: ${linkGrupo}`, recienAprobado.telefono)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${clasesBoton.whatsapp} w-full`}
+            >
+              Avisarle por WhatsApp
+            </a>
+          )}
+        </div>
+      )}
+
+      {pedidos.length > 0 && (
+        <section id="pedidos" className="mb-6">
+          <h2 className="mb-3 font-display text-2xl font-bold">
+            {pedidos.length === 1 ? "1 pedido para entrar" : `${pedidos.length} pedidos para entrar`}
+          </h2>
+          <ul className="space-y-3">
+            {pedidos.map((p) => (
+              <li key={p.id}>
+                <Hoja className="border-talvez/50 p-4">
+                  <div className="flex items-center gap-3">
+                    <Avatar persona={p} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-bold">{nombreCorto(p)}</p>
+                      <p className="truncate text-sm text-apagado">
+                        {p.nombre}
+                        {p.telefono && ` · ${mostrarTelefono(p.telefono)}`}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <form action={rechazarPedidoAccion}>
+                      <input type="hidden" name="id" value={p.id} />
+                      <button type="submit" className={`${clasesBoton.secundario} w-full`}>
+                        Rechazar
+                      </button>
+                    </form>
+                    <form action={aprobarPedidoAccion}>
+                      <input type="hidden" name="id" value={p.id} />
+                      <button type="submit" className={`${clasesBoton.primario} w-full`}>
+                        Aprobar
+                      </button>
+                    </form>
+                  </div>
+                </Hoja>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <Hoja className="p-4">
         <p className="text-sm text-apagado">Código para entrar al grupo</p>
         <p className="font-display text-5xl leading-none font-extrabold tracking-[0.12em]">{config.codigo}</p>
         <p className="mt-2 text-sm break-all text-apagado">{linkGrupo}</p>
+        <p className="mt-2 text-sm">
+          Con el link o el código, cada uno toca <strong>Pedir entrar</strong>, carga sus datos y vos lo aprobás acá.
+        </p>
         <a
           href={linkWhatsApp(invitacion)}
           target="_blank"

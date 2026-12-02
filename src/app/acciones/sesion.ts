@@ -6,11 +6,12 @@ import {
   borrarCookieSesion,
   guardarCookieGrupo,
   guardarCookieSesion,
+  leerCookieGrupo,
 } from "@/lib/auth";
 import { normalizarCodigo } from "@/lib/codigo-grupo";
 import { esUuid } from "@/lib/datos/eventos";
 import { crearGrupoConAdmin, grupoPorCodigo } from "@/lib/datos/grupos";
-import { guardarFoto, verificarPin } from "@/lib/datos/usuarios";
+import { crearPedido, guardarFoto, verificarPin } from "@/lib/datos/usuarios";
 import { sql } from "@/lib/db";
 import { leerFotoDelForm } from "@/lib/foto";
 import { rutaSegura } from "@/lib/rutas";
@@ -93,4 +94,26 @@ export async function crearGrupo(_prev: EstadoForm, fd: FormData): Promise<Estad
   await guardarCookieSesion(r.userId, r.sessionVersion);
   await guardarCookieGrupo(codigo);
   redirect("/");
+}
+
+export type EstadoPedido = { error: string } | { ok: true; id: string; nombre: string } | null;
+
+/** "No estoy en la lista": la persona se anota sola y queda esperando que un admin la apruebe. */
+export async function pedirEntrar(_prev: EstadoPedido, fd: FormData): Promise<EstadoPedido> {
+  const codigo = await leerCookieGrupo();
+  const grupo = codigo ? await grupoPorCodigo(codigo) : null;
+  if (!grupo) return { error: "No sé a qué grupo querés entrar. Volvé y escribí el código del grupo." };
+
+  const datos = esquemaDatosUsuario.safeParse(leerForm(fd, CAMPOS_PERSONA));
+  if (!datos.success) return { error: primerError(datos.error) };
+  const pin = esquemaPin.safeParse(fd.get("pin"));
+  if (!pin.success) return { error: primerError(pin.error) };
+  if (fd.get("pin") !== fd.get("pin2")) return { error: "Los dos PIN no coinciden." };
+  const foto = leerFotoDelForm(fd);
+  if (foto.accion === "error") return { error: foto.error };
+
+  const r = await crearPedido(grupo.id, { ...datos.data, pin: pin.data });
+  if (!r.ok) return { error: r.error };
+  if (foto.accion === "poner") await guardarFoto(r.id, foto.bytes, foto.tipo);
+  return { ok: true, id: r.id, nombre: datos.data.apodo ?? datos.data.nombre };
 }

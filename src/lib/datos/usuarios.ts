@@ -12,14 +12,14 @@ export async function listarUsuarios(grupoId: string, opciones: { incluirInactiv
   await asegurarEsquema();
   return sql<Usuario[]>`
     select ${columnas()} from users
-    where grupo_id = ${grupoId} ${opciones.incluirInactivos ? sql`` : sql`and activo`}
+    where grupo_id = ${grupoId} and not pendiente ${opciones.incluirInactivos ? sql`` : sql`and activo`}
     order by activo desc, coalesce(nullif(apodo, ''), nombre)
   `;
 }
 
 export async function usuarioPorId(id: string, grupoId: string): Promise<Usuario | null> {
   await asegurarEsquema();
-  const filas = await sql<Usuario[]>`select ${columnas()} from users where id = ${id} and grupo_id = ${grupoId}`;
+  const filas = await sql<Usuario[]>`select ${columnas()} from users where id = ${id} and grupo_id = ${grupoId} and not pendiente`;
   return filas[0] ?? null;
 }
 
@@ -147,4 +147,66 @@ export async function leerFoto(userId: string): Promise<{ bytes: Buffer; tipo: s
   const f = filas[0];
   if (!f?.foto) return null;
   return { bytes: f.foto, tipo: f.foto_tipo ?? "image/jpeg", version: f.foto_version };
+}
+
+// ---------------------------------------------------------------------
+// Pedidos para entrar: la persona carga sus datos y su PIN, y queda
+// pendiente (sin poder entrar) hasta que un admin la aprueba.
+
+/** Pedidos pendientes, del más viejo al más nuevo. */
+export async function listarPendientes(grupoId: string): Promise<Usuario[]> {
+  await asegurarEsquema();
+  return sql<Usuario[]>`
+    select ${columnas()} from users
+    where grupo_id = ${grupoId} and pendiente
+    order by creado_at
+  `;
+}
+
+export const MAX_PENDIENTES = 10;
+
+export async function crearPedido(
+  grupoId: string,
+  datos: DatosUsuario & { pin: string },
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  await asegurarEsquema();
+  const pinHash = await hashearPin(datos.pin);
+  return sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext(${grupoId}))`;
+    const [{ pendientes, repetido }] = await tx<{ pendientes: number; repetido: boolean }[]>`
+      select
+        count(*) filter (where pendiente)::int as pendientes,
+        coalesce(bool_or(lower(nombre) = lower(${datos.nombre})
+          or (${datos.apodo}::text is not null and lower(coalesce(apodo, '')) = lower(${datos.apodo}))), false) as repetido
+      from users where grupo_id = ${grupoId}
+    `;
+    if (repetido) {
+      return { ok: false, error: "Ya hay alguien con ese nombre o apodo en el grupo. Si sos vos, elegite de la lista; si no, usá otro." } as const;
+    }
+    if (pendientes >= MAX_PENDIENTES) {
+      return { ok: false, error: "Hay demasiados pedidos esperando. Pedile a un admin que los revise y probá de nuevo." } as const;
+    }
+    const [{ id }] = await tx<{ id: string }[]>`
+      insert into users (grupo_id, nombre, apodo, color, telefono, cumple, pin_hash, rol, activo, pendiente)
+      values (${grupoId}, ${datos.nombre}, ${datos.apodo}, ${datos.color}, ${datos.telefono}, ${datos.cumple},
+              ${pinHash}, 'normal', false, true)
+      returning id
+    `;
+    return { ok: true, id } as const;
+  });
+}
+
+/** Aprueba un pedido: desde ahora entra con el PIN que eligió. Devuelve la persona, o null si no había pedido. */
+export async function aprobarPedido(id: string, grupoId: string): Promise<Usuario | null> {
+  const filas = await sql<Usuario[]>`
+    update users set pendiente = false, activo = true
+    where id = ${id} and grupo_id = ${grupoId} and pendiente
+    returning ${columnas()}
+  `;
+  return filas[0] ?? null;
+}
+
+/** Rechaza un pedido: se borra (todavía no tiene nada cargado). */
+export async function rechazarPedido(id: string, grupoId: string): Promise<void> {
+  await sql`delete from users where id = ${id} and grupo_id = ${grupoId} and pendiente`;
 }
