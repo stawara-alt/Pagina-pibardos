@@ -13,7 +13,7 @@ Funciona entera con los planes **gratuitos** de Supabase (la base de datos) y Ve
 | 1 | Personas, login con PIN, eventos, Voy / No voy / Tal vez, avisos por WhatsApp | ✅ Lista |
 | 2 | QR rotativo, llegadas y salidas, pinchar, correcciones, carga de juntadas pasadas | ✅ Lista |
 | 3 | Estadísticas, rankings y Resumen del año | ✅ Tabla general, premios, por persona, gráficos, cumples y "Cómo fue" de cada juntada. Falta el Resumen del año |
-| 4 | App instalable (PWA) y pulido | Pendiente |
+| 4 | App instalable (PWA) y pulido | ✅ Se instala como app (Android, iPhone y compu). Falta el Resumen del año |
 
 ---
 
@@ -106,6 +106,16 @@ Cada vez que se suben cambios a GitHub, Vercel publica la versión nueva solo, e
 
 **iPhone:** la cámara abre el link del QR en Safari. Si alguien nunca entró a la app desde Safari, la primera vez le va a pedir el PIN (después queda guardado un año). La llegada se registra igual con la hora del escaneo, aunque tarde en poner el PIN.
 
+## Instalarla como app
+
+La página **también** es una app: se instala desde el navegador, queda con su ícono en el celular y se abre a pantalla completa, sin la barra del navegador. No pasa por ninguna tienda y la página sigue andando igual para el que no la instale (es la misma: lo que cambies en una se ve en la otra, y cada actualización llega sola).
+
+- **Android:** abrila en Chrome y tocá **Instalar la app** (aparece en el Inicio y en **Vos**), o menú ⋮ → **Instalar app**.
+- **iPhone:** abrila en **Safari** (no desde adentro de WhatsApp: "Abrir en Safari"), tocá **Compartir** y **Agregar a inicio**.
+- **Compu:** en Chrome o Edge, el ícono de instalar a la derecha de la barra de direcciones.
+
+Si no hay internet, muestra un aviso de "Sin conexión" en vez de un error del navegador. Las notificaciones push y las tiendas (Google Play / App Store) no están: Play Store es posible más adelante empaquetando esta misma app (cuenta de desarrollador de USD 25, una vez).
+
 ## Cuentas compartidas
 
 Funciona como Splitwise, dentro de la app (sección **Cuentas** abajo, o **+ Agregar gasto** en cada juntada).
@@ -165,6 +175,7 @@ npm run seed -- --forzar     # BORRA TODO y vuelve a cargar los datos de prueba
 - **Stack:** Next.js 16 (App Router, Cache Components), TypeScript, Tailwind 4, Postgres (Supabase) con [`postgres`](https://github.com/porsager/postgres) v4, sesiones firmadas con `jose`.
 - **Fechas:** todo `timestamptz` en UTC. Toda conversión a hora argentina pasa por `src/lib/time.ts`. Los tests corren con `TZ=Asia/Tokyo` a propósito, para garantizar que nada dependa de la zona de la máquina.
 - **Cuentas:** tablas `gastos`, `gasto_partes` y `pagos`, montos en centavos (`bigint`). Los cálculos (repartir, saldos, simplificar deudas, leer montos escritos a mano) están en `src/lib/cuentas.ts`, con tests.
+- **App instalable:** `src/app/manifest.ts` (nombre, íconos, colores), íconos en `public/iconos/` y `src/app/icon.svg` / `apple-icon.png`, service worker mínimo en `public/sw.js` (no guarda datos en caché: solo muestra `offline.html` sin conexión). El botón de instalar está en `src/components/InstalarApp.tsx`.
 - **Grupos:** tabla `grupos` (código, nombre y configuración); `users` y `events` tienen `grupo_id`, y todo lo demás cuelga de ellos. Las funciones de `src/lib/datos/` reciben el `grupoId` del usuario de la sesión. La cookie `pib_grupo` recuerda el grupo en la pantalla de entrada. `asegurarEsquema()` en `src/lib/db.ts` migra sola una base vieja (sin grupos) al grupo `TS`.
 - **Puntos de la tabla general:** se ajustan en `src/lib/calculos/puntos.ts` (constante `PUNTOS`). Las reglas por persona y evento (tardanza, irse antes, plantones…) están en `src/lib/calculos/reglas.ts` y las estadísticas (por persona, premios, asistencia por mes, mapa de calor) en `src/lib/calculos/estadisticas.ts`, todo con tests.
 - **Estructura:**

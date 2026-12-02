@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { InstalarApp } from "@/components/InstalarApp";
 import { Suspense } from "react";
 import { cambiarDeGrupo, cerrarSesion } from "@/app/acciones/sesion";
 import { actualizarMiPerfil, cambiarMiPin } from "@/app/acciones/usuarios";
@@ -61,6 +62,8 @@ async function Contenido() {
           </div>
         </div>
       </FormConAccion>
+
+      <InstalarApp />
 
       <div className="mt-10 space-y-3">
         <form action={cerrarSesion}>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Avatar } from "@/components/Avatar";
+import { InstalarApp } from "@/components/InstalarApp";
 import { Palitos } from "@/components/Palitos";
 import { RsvpBotones } from "@/components/RsvpBotones";
 import { Cargando, Hoja, Subtitulo, clasesBoton } from "@/components/ui";
@@ -138,6 +139,8 @@ async function Contenido() {
           </ul>
         </Hoja>
       )}
+
+      <InstalarApp cerrable />
     </>
   );
 }
