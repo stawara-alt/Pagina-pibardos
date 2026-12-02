@@ -187,6 +187,14 @@ export async function crearEvento(
         select ${id}, unnest(${datos.cumpleaneros}::uuid[])
       `;
     }
+    // El que la arma va: queda con "Voy" sin tener que confirmar (si no puede, lo cambia).
+    if (!retro && datos.invitados.includes(creadoPor)) {
+      await tx`
+        update invitations set rsvp = 'voy', respondido_at = now()
+        where event_id = ${id} and user_id = ${creadoPor}
+      `;
+      await tx`insert into rsvp_history (event_id, user_id, de, a) values (${id}, ${creadoPor}, null, 'voy')`;
+    }
     await registrarAuditoria(tx, { actor_id: creadoPor, accion: "crear_evento", event_id: id });
     return id;
   });

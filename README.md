@@ -136,6 +136,8 @@ Las tablas nuevas se crean solas la primera vez que se abre la app: no hay que t
 
 ## Cosas para saber
 
+**El que arma la juntada ya va.** Al crearla, queda con "Voy" sin tener que confirmar (si al final no puede, lo cambia como cualquiera). No aplica a las cargadas para atrás.
+
 **Borrar juntadas canceladas (admins).** En **Eventos**, deslizá una juntada cancelada hacia la izquierda: aparece un tachito; tocalo y confirmá con **¿Borrar?**. También desde la juntada: **Borrar del todo**. Se borra con sus respuestas; si tenía gastos, quedan en Cuentas sin juntada. Solo se pueden borrar las canceladas.
 
 **Salir.** Arriba de todo dice **Juntadas**: al tocarlo se cierra la sesión y vuelve a la pantalla principal (¿Cuál es tu grupo?). A la derecha está el nombre del grupo y tu foto, que lleva a tu perfil.
