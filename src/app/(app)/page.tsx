@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Avatar } from "@/components/Avatar";
+import { BotonEscanear } from "@/components/BotonEscanear";
+import { puedeMostrarQR } from "@/lib/asistencia";
 import { InstalarApp } from "@/components/InstalarApp";
 import { Palitos } from "@/components/Palitos";
 import { RsvpBotones } from "@/components/RsvpBotones";
@@ -98,7 +100,7 @@ async function Contenido() {
       ))}
 
       {proximo ? (
-        <TarjetaProxima evento={proximo} usuarios={mapa} ahora={ahora} />
+        <TarjetaProxima evento={proximo} usuarios={mapa} ahora={ahora} yoId={yo.id} />
       ) : (
         <Hoja className="p-5">
           <p className="font-display text-2xl font-bold">No hay nada armado</p>
@@ -145,8 +147,24 @@ async function Contenido() {
   );
 }
 
-function TarjetaProxima({ evento: e, usuarios, ahora }: { evento: EventoResumen; usuarios: Map<string, Usuario>; ahora: Date }) {
+function TarjetaProxima({
+  evento: e,
+  usuarios,
+  ahora,
+  yoId,
+}: {
+  evento: EventoResumen;
+  usuarios: Map<string, Usuario>;
+  ahora: Date;
+  yoId: string;
+}) {
   const estado = etiquetaEstado(e, ahora);
+  // Escanear el QR del anfitrión: desde 2 h antes, si todavía no llegué y no soy el que lo muestra
+  const escaneo =
+    e.usa_qr &&
+    !e.fui &&
+    !puedeMostrarQR(e, { id: yoId }) &&
+    (e.estado === "en_curso" || ahora.getTime() > e.hora_citada.getTime() - 2 * 3600_000);
   const cumpleaneros = e.cumpleaneros.map((id) => usuarios.get(id)).filter((u): u is Usuario => !!u);
   const motivo = motivoNoResponder(e, e.estoy_invitado, ahora);
 
@@ -172,10 +190,11 @@ function TarjetaProxima({ evento: e, usuarios, ahora }: { evento: EventoResumen;
         )}
       </Link>
       <div className="border-t border-linea px-5 pt-4 pb-5">
+        {escaneo && <BotonEscanear eventoId={e.id} className="mb-3" />}
         {ahora.getTime() < e.hora_citada.getTime() ? (
           <RsvpBotones eventoId={e.id} actual={e.mi_respuesta} cerrado={motivo} />
         ) : (
-          <Link href={`/e/${e.id}`} className={`${clasesBoton.primario} w-full`}>
+          <Link href={`/e/${e.id}`} className={`${escaneo ? clasesBoton.secundario : clasesBoton.primario} w-full`}>
             Ya empezó: ir a la juntada
           </Link>
         )}

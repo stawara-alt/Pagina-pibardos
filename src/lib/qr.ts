@@ -25,3 +25,4 @@ export function tokenQRValido(secreto: string, eventoId: string, token: string, 
 export function msHastaProximoToken(ahoraMs: number): number {
   return (ventanaDe(ahoraMs) + 1) * SEGUNDOS_QR * 1000 - ahoraMs;
 }
+

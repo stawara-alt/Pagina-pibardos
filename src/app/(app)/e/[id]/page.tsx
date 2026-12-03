@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { borrarCanceladaDesdeLaJuntada, cancelarEventoAccion, reactivarEventoAccion } from "@/app/acciones/eventos";
 import { AvisosWhatsApp } from "@/components/AvisosWhatsApp";
 import { Avatar } from "@/components/Avatar";
+import { BotonEscanear } from "@/components/BotonEscanear";
 import { EnVivo, type PersonaEnVivo } from "@/components/EnVivo";
 import { LineaDeTiempo } from "@/components/LineaDeTiempo";
 import { PanelPinche } from "@/components/PanelPinche";
@@ -77,6 +78,9 @@ async function Contenido({ params, searchParams }: Props) {
   const enCurso = evento.estado === "en_curso";
   const muestroQR = vigente && evento.usa_qr && puedeMostrarQR(evento, yo) && (enCurso || desdeCitada > -12 * 3600_000);
   const pinchoYo = vigente && puedePinchar(evento, yo) && (enCurso || desdeCitada >= 0);
+  // Los demás marcan su llegada escaneando el QR del anfitrión desde la app
+  const yaLlegue = evento.asistencias.some((a) => a.user_id === yo.id && a.llegada);
+  const escaneo = vigente && evento.usa_qr && !puedeMostrarQR(evento, yo) && !yaLlegue && (enCurso || desdeCitada > -2 * 3600_000);
   const sinCerrar = vigente && desdeCitada > config.horas_aviso_pinche * 3600_000;
   const corrijo = puedeCorregir(evento, yo);
   const marcaron = enCurso ? await quienMarcoSalidas(evento.id) : new Map<string, string>();
@@ -171,13 +175,21 @@ async function Contenido({ params, searchParams }: Props) {
         </section>
       )}
 
-      {(muestroQR || (enCurso && evento.usa_qr) || pinchoYo || (vigente && !evento.usa_qr && corrijo && desdeCitada >= 0)) && (
+      {(muestroQR || escaneo || (enCurso && evento.usa_qr) || pinchoYo || (vigente && !evento.usa_qr && corrijo && desdeCitada >= 0)) && (
         <section className="mt-6 space-y-3">
           <h2 className="font-display text-2xl font-bold">{enCurso ? "En la juntada" : "Llegadas"}</h2>
           {sinCerrar && (pinchoYo || corrijo) && (
             <p role="status" className="rounded-xl border border-talvez/40 bg-talvez-50 px-4 py-3 text-sm font-semibold">
               Esta juntada sigue abierta. Si ya pinchó, cerrala con la hora en que terminó para que cuente en los números.
             </p>
+          )}
+          {escaneo && (
+            <div>
+              <BotonEscanear eventoId={evento.id} />
+              <p className="mt-1.5 text-center text-xs text-apagado">
+                Cuando llegues, escaneá el QR del celular de {anfitrion ? nombreCorto(anfitrion) : creador ? nombreCorto(creador) : "quien la organiza"}.
+              </p>
+            </div>
           )}
           {muestroQR && (
             <Link href={`/qr/${evento.id}`} className={`${clasesBoton.primario} w-full`}>
