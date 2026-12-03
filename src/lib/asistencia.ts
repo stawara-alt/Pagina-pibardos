@@ -25,9 +25,14 @@ export function horaEnJuntada(hhmm: string, horaCitada: Date): Date {
   return candidata.getTime() < desde ? sumarDias(candidata, 1) : candidata;
 }
 
-/** Mostrar el QR: creador, anfitrión o admin, y solo si el evento usa QR. */
-export function puedeMostrarQR(e: Pick<Evento, "creado_por" | "anfitrion_id" | "usa_qr">, u: Quien): boolean {
-  return e.usa_qr && puedeGestionarEvento(e, u);
+/**
+ * Mostrar el QR: solo el anfitrión (ni admins ni el que la creó: el que tiene el QR
+ * podría marcarse la llegada sin estar). Si no hay anfitrión (cenas, salidas,
+ * especiales), el que la organizó.
+ */
+export function puedeMostrarQR(e: Pick<Evento, "creado_por" | "anfitrion_id" | "usa_qr">, u: Pick<Quien, "id">): boolean {
+  if (!e.usa_qr) return false;
+  return e.anfitrion_id ? e.anfitrion_id === u.id : e.creado_por === u.id;
 }
 
 /**

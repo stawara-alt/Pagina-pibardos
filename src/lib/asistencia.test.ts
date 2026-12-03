@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { horaEnJuntada, mensajeLlegada, puedePinchar } from "./asistencia";
+import { horaEnJuntada, mensajeLlegada, puedeMostrarQR, puedePinchar } from "./asistencia";
 import { desdeInputs } from "./time";
 
 describe("mensajeLlegada", () => {
@@ -38,5 +38,23 @@ describe("puedePinchar", () => {
     expect(puedePinchar(abierto, { id: "sofi", rol: "normal" })).toBe(true);
     expect(puedePinchar(abierto, { id: "juan", rol: "normal" })).toBe(false);
     expect(puedePinchar(abierto, { id: "lu", rol: "admin" })).toBe(true);
+  });
+});
+
+describe("quién muestra el QR", () => {
+  const casa = { usa_qr: true, anfitrion_id: "jero", creado_por: "juan" };
+  const admin = { id: "juan", rol: "admin" as const };
+  it("en una juntada en casa, solo el anfitrión (ni el que la creó ni un admin)", () => {
+    expect(puedeMostrarQR(casa, { id: "jero" })).toBe(true);
+    expect(puedeMostrarQR(casa, admin)).toBe(false);
+    expect(puedeMostrarQR(casa, { id: "tomi" })).toBe(false);
+  });
+  it("sin anfitrión (cena, salida), el que la organizó", () => {
+    const cena = { usa_qr: true, anfitrion_id: null, creado_por: "sofi" };
+    expect(puedeMostrarQR(cena, { id: "sofi" })).toBe(true);
+    expect(puedeMostrarQR(cena, admin)).toBe(false);
+  });
+  it("si la juntada no usa QR, nadie", () => {
+    expect(puedeMostrarQR({ ...casa, usa_qr: false }, { id: "jero" })).toBe(false);
   });
 });
