@@ -19,9 +19,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ codi
     const filas = await sql<{ grupo_id: string }[]>`select grupo_id from users where id = ${sesion.uid}`;
     mismoGrupo = filas[0]?.grupo_id === grupo.id;
   }
+  // Con sesión en otro grupo: a la página para entrar (si ya está ahí) o sumarse, sin cerrar la sesión
+  if (sesion && !mismoGrupo) {
+    return NextResponse.redirect(new URL(`/grupos/unirme?codigo=${grupo.codigo}`, req.url));
+  }
   const respuesta = NextResponse.redirect(new URL(mismoGrupo ? "/" : "/login", req.url));
-  // Si estaba en otro grupo, sale de esa cuenta
-  if (sesion && !mismoGrupo) respuesta.cookies.delete(COOKIE_SESION);
   respuesta.cookies.set(COOKIE_GRUPO, grupo.codigo, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

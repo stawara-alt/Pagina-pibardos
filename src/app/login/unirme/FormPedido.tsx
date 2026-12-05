@@ -7,8 +7,20 @@ import { Mensaje, clasesBoton } from "@/components/ui";
 import { linkWhatsApp } from "@/lib/whatsapp/mensajes";
 
 /** Formulario de "pedir entrar". Los campos vienen del servidor (children). */
-export function FormPedido({ children, grupo, base }: { children: React.ReactNode; grupo: string; base: string }) {
-  const [estado, enviar, pendiente] = useActionState<EstadoPedido, FormData>(pedirEntrar, null);
+export function FormPedido({
+  children,
+  grupo,
+  base,
+  accion = pedirEntrar,
+  volver = { href: "/login", texto: "Volver a la entrada" },
+}: {
+  children: React.ReactNode;
+  grupo: string;
+  base: string;
+  accion?: (prev: EstadoPedido, fd: FormData) => Promise<EstadoPedido>;
+  volver?: { href: string; texto: string };
+}) {
+  const [estado, enviar, pendiente] = useActionState<EstadoPedido, FormData>(accion, null);
   const listo = estado && "ok" in estado ? estado : null;
 
   // Que la pantalla de entrada de este celular lo muestre a él (con el pedido pendiente)
@@ -31,8 +43,8 @@ export function FormPedido({ children, grupo, base }: { children: React.ReactNod
         <a href={linkWhatsApp(aviso)} target="_blank" rel="noopener noreferrer" className={`${clasesBoton.whatsapp} w-full`}>
           Avisarle a un admin por WhatsApp
         </a>
-        <Link href="/login" className={`${clasesBoton.secundario} w-full`}>
-          Volver a la entrada
+        <Link href={volver.href} className={`${clasesBoton.secundario} w-full`}>
+          {volver.texto}
         </Link>
       </div>
     );

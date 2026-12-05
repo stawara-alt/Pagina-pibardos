@@ -45,6 +45,32 @@ export async function verificarSesion(token: string | undefined): Promise<DatosS
 }
 
 // ---------------------------------------------------------------------
+// Perfiles que ya entraron en este celular (para pasar de un grupo a otro sin PIN)
+
+export const COOKIE_PERFILES = "pib_perfiles";
+
+export async function firmarPerfiles(lista: DatosSesion[]): Promise<string> {
+  return new SignJWT({ p: lista.map((x) => [x.uid, x.sv]) })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${DURACION_SESION_DIAS}d`)
+    .sign(clave());
+}
+
+export async function verificarPerfiles(token: string | undefined): Promise<DatosSesion[]> {
+  if (!token) return [];
+  try {
+    const { payload } = await jwtVerify(token, clave(), { algorithms: ["HS256"] });
+    if (!Array.isArray(payload.p)) return [];
+    return payload.p
+      .filter((x): x is [string, number] => Array.isArray(x) && typeof x[0] === "string" && typeof x[1] === "number")
+      .map(([uid, sv]) => ({ uid, sv }));
+  } catch {
+    return [];
+  }
+}
+
+// ---------------------------------------------------------------------
 // Escaneo pendiente: cuando alguien escanea el QR, el servidor valida el token
 // en ese momento y guarda en una cookie firmada que el escaneo fue válido y a
 // qué hora. Así, si tiene que loguearse primero, el QR no se le vence mientras

@@ -84,7 +84,12 @@ Guardá esa dirección completa: es tu `DATABASE_URL`.
 - **Entrar:** escribiendo el código (sin importar mayúsculas: `ts` también anda) o con el link `/g/CÓDIGO`. Si alguien abre el link de una juntada, la app ya sabe de qué grupo es y le muestra directamente la lista de su grupo.
 - **Crear otro grupo:** desde la pantalla de entrada (**Crear un grupo nuevo**) o desde **Vos → Crear un grupo nuevo**. El que lo crea queda como admin.
 - **Cambiar el código o el nombre:** el admin, desde **Admin → Configuración**. Ojo: el código y el link viejos dejan de funcionar, pero los que ya estaban adentro siguen adentro.
-- **Una persona en dos grupos:** necesita una cuenta en cada uno. Para pasar de uno a otro: **Vos → Cambiar de grupo** (o abrir el link del otro grupo).
+- **Una persona en varios grupos:** tiene un perfil en cada uno (nombre, apodo, foto, rol y puntos de ese grupo), todos vinculados. Arriba a la derecha, tocando el nombre del grupo, está **Tus grupos**: ahí se pasa de uno a otro sin volver a entrar.
+  - **Sumarte a otro grupo:** en Tus grupos, escribí su código (o abrí su link). Tus datos ya vienen cargados (cambiá el apodo si ahí te dicen distinto) y podés usar el mismo PIN. Un admin de ese grupo te aprueba.
+  - **Crear otro grupo:** **Tus grupos → Crear un grupo nuevo**, también con tus datos ya cargados.
+  - **Si ya tenías otra cuenta en ese grupo:** **Ya estoy en ese grupo**, elegís tu nombre y ponés el PIN que usás ahí; las dos cuentas quedan juntas.
+  - **PIN:** en el celular donde ya entraste a un grupo, pasar a él no pide PIN. En un celular nuevo, la primera vez pide el PIN de ese grupo. Si cambiás tu PIN desde **Vos**, se cambia también en tus otros grupos que tenían el mismo.
+  - Si te mandan el link de una juntada de otro de tus grupos, la app te ofrece **Pasar a ese grupo** y te lleva a la juntada (con el QR, igual: pasás y queda anotada la llegada).
 - Si escanean el QR de una juntada de otro grupo, la app avisa "Ese QR es de otro grupo" y no registra nada.
 
 **Si ya tenías la app andando antes de esta versión:** no hay que hacer nada en Supabase. La primera vez que alguien abre la app, todo lo que ya estaba cargado (personas, juntadas, configuración) pasa solo a un grupo con código **TS**. El nombre se puede cambiar en Admin.
@@ -140,7 +145,7 @@ Las tablas nuevas se crean solas la primera vez que se abre la app: no hay que t
 
 **Borrar juntadas canceladas (admins).** En **Eventos**, deslizá una juntada cancelada hacia la izquierda: aparece un tachito; tocalo y confirmá con **¿Borrar?**. También desde la juntada: **Borrar del todo**. Se borra con sus respuestas; si tenía gastos, quedan en Cuentas sin juntada. Solo se pueden borrar las canceladas.
 
-**Salir.** Arriba de todo dice **Juntadas**: al tocarlo se cierra la sesión y vuelve a la pantalla principal (¿Cuál es tu grupo?). A la derecha está el nombre del grupo y tu foto, que lleva a tu perfil.
+**Salir.** Arriba de todo dice **Juntadas**: al tocarlo se cierra la sesión (de todos tus grupos en ese celular) y vuelve a la pantalla principal (¿Cuál es tu grupo?). A la derecha está el nombre del grupo, que lleva a **Tus grupos**, y tu foto, que lleva a tu perfil.
 
 **Supabase gratis pausa la base si no se usa.** Si pasa una semana sin actividad, Supabase la pone en pausa. Para evitarlo, Vercel llama una vez por día a `/api/keepalive`, que hace una consulta mínima (está configurado en `vercel.json`). Si igual se pausa, entrá a Supabase y tocá **Resume project**: los datos no se pierden.
 
@@ -186,6 +191,7 @@ npm run seed -- --forzar     # BORRA TODO y vuelve a cargar los datos de prueba
 - **Fechas:** todo `timestamptz` en UTC. Toda conversión a hora argentina pasa por `src/lib/time.ts`. Los tests corren con `TZ=Asia/Tokyo` a propósito, para garantizar que nada dependa de la zona de la máquina.
 - **Cuentas:** tablas `gastos`, `gasto_partes` y `pagos`, montos en centavos (`bigint`). Los cálculos (repartir, saldos, simplificar deudas, leer montos escritos a mano) están en `src/lib/cuentas.ts`, con tests.
 - **App instalable:** `src/app/manifest.ts` (nombre, íconos, colores), íconos en `public/iconos/` y `src/app/icon.svg` / `apple-icon.png`, service worker mínimo en `public/sw.js` (no guarda datos en caché: solo muestra `offline.html` sin conexión). El botón de instalar está en `src/components/InstalarApp.tsx`.
+- **Varios grupos por persona:** `users.cuenta_id` vincula los perfiles de una misma persona (uno por grupo). La cookie firmada `pib_perfiles` recuerda qué perfiles ya entraron en ese celular (con su `session_version`), para pasar de grupo sin PIN; si un admin le cierra las sesiones a un perfil, vuelve a pedirlo. Acciones en `src/app/acciones/grupos.ts`.
 - **Grupos:** tabla `grupos` (código, nombre y configuración); `users` y `events` tienen `grupo_id`, y todo lo demás cuelga de ellos. Las funciones de `src/lib/datos/` reciben el `grupoId` del usuario de la sesión. La cookie `pib_grupo` recuerda el grupo en la pantalla de entrada. `asegurarEsquema()` en `src/lib/db.ts` migra sola una base vieja (sin grupos) al grupo `TS`.
 - **Puntos de la tabla general:** se ajustan en `src/lib/calculos/puntos.ts` (constante `PUNTOS`). Las reglas por persona y evento (tardanza, irse antes, plantones…) están en `src/lib/calculos/reglas.ts` y las estadísticas (por persona, premios, asistencia por mes, mapa de calor) en `src/lib/calculos/estadisticas.ts`, todo con tests.
 - **Estructura:**

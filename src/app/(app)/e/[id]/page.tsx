@@ -19,7 +19,9 @@ import { obtenerConfiguracion } from "@/lib/datos/configuracion";
 import { quienMarcoSalidas } from "@/lib/datos/asistencia";
 import { gastosDeEvento, type Gasto } from "@/lib/datos/cuentas";
 import { esUuid, obtenerEvento } from "@/lib/datos/eventos";
-import { listarUsuarios } from "@/lib/datos/usuarios";
+import { grupoDeEvento } from "@/lib/datos/grupos";
+import { JuntadaDeOtroGrupo } from "@/components/JuntadaDeOtroGrupo";
+import { listarUsuarios, misPerfiles } from "@/lib/datos/usuarios";
 import { ETIQUETA_TIPO, emoji, etiquetaEstado, mapaUsuarios, titulo } from "@/lib/eventos-ui";
 import { motivoNoResponder, puedeGestionarEvento } from "@/lib/permisos";
 import { bajadasDeUltimoMomento } from "@/lib/rsvp";
@@ -58,7 +60,13 @@ async function Contenido({ params, searchParams }: Props) {
     urlBase(),
     gastosDeEvento(yo.grupo_id, id),
   ]);
-  if (!evento) notFound();
+  if (!evento) {
+    // Una juntada de otro grupo (por ejemplo, un link de WhatsApp): ofrecer pasar a ese grupo
+    const otro = await grupoDeEvento(id);
+    if (!otro) notFound();
+    const perfil = (await misPerfiles(yo.cuenta_id!)).find((p) => p.grupo_id === otro.id);
+    return <JuntadaDeOtroGrupo grupo={otro} perfil={perfil} siguiente={`/e/${id}`} />;
+  }
 
   const ahora = new Date();
   const mapa = mapaUsuarios(usuarios);

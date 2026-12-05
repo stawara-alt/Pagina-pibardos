@@ -51,7 +51,8 @@ const PERSONAS = [
 
 type Plan = {
   tipo: "casa" | "cena" | "especial";
-  fecha: [number, number, number]; // mes, día, hora:min abajo
+  fecha?: [number, number, number]; // mes, día, hora:min abajo
+  enDias?: number; // las próximas: a cuántos días de hoy (así el seed sirve cualquier día)
   hora: [number, number];
   anfitrion?: number; // índice en PERSONAS
   creador?: number;
@@ -91,9 +92,9 @@ const PASADAS: Plan[] = [
 ];
 
 const FUTURAS: Plan[] = [
-  { tipo: "casa", fecha: [12, 4, 0], hora: [21, 30], anfitrion: 2, cumple: [3] },
-  { tipo: "cena", fecha: [12, 12, 0], hora: [21, 0], creador: 1, lugar: "El Preferido de Palermo", cumple: [1] },
-  { tipo: "especial", fecha: [12, 27, 0], hora: [9, 0], subtipo: "viaje", titulo: "Año nuevo en Córdoba", creador: 0, usaQr: false, diasViaje: 6 },
+  { tipo: "casa", enDias: 1, hora: [21, 30], anfitrion: 2, cumple: [3] },
+  { tipo: "cena", enDias: 8, hora: [21, 0], creador: 1, lugar: "El Preferido de Palermo", cumple: [1] },
+  { tipo: "especial", enDias: 23, hora: [9, 0], subtipo: "viaje", titulo: "Año nuevo en Córdoba", creador: 0, usaQr: false, diasViaje: 6 },
 ];
 
 async function main() {
@@ -132,8 +133,15 @@ async function main() {
     }
 
     const crear = async (plan: Plan, pasada: boolean) => {
-      const [mes, dia] = plan.fecha;
-      const citada = ar(A, mes, dia, plan.hora[0], plan.hora[1]);
+      let citada: Date;
+      if (plan.fecha) {
+        const [mes, dia] = plan.fecha;
+        citada = ar(A, mes, dia, plan.hora[0], plan.hora[1]);
+      } else {
+        const hoy = new TZDate(ahora.getTime(), TZ);
+        const base = ar(hoy.getFullYear(), hoy.getMonth() + 1, hoy.getDate(), plan.hora[0], plan.hora[1]);
+        citada = new Date(base.getTime() + (plan.enDias ?? 1) * 24 * 3600_000);
+      }
       const creador = plan.anfitrion ?? plan.creador ?? 0;
       const usaQr = plan.retro ? false : (plan.usaQr ?? true);
       const fechaFin = plan.diasViaje ? new Date(citada.getTime() + plan.diasViaje * 24 * 3600_000 + 10 * 3600_000) : null;

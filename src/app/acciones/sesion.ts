@@ -7,6 +7,8 @@ import {
   guardarCookieGrupo,
   guardarCookieSesion,
   leerCookieGrupo,
+  olvidarPerfiles,
+  usuarioActual,
 } from "@/lib/auth";
 import { normalizarCodigo } from "@/lib/codigo-grupo";
 import { esUuid } from "@/lib/datos/eventos";
@@ -49,13 +51,15 @@ export async function iniciarSesion(userId: string, pin: string, next: string): 
 
 export async function cerrarSesion() {
   await borrarCookieSesion();
+  await olvidarPerfiles();
   redirect("/login");
 }
 
-/** Sale de la cuenta y olvida el grupo: la próxima vez pide el código. */
+/** Sale de todo y olvida el grupo: la próxima vez pide el código. */
 export async function cambiarDeGrupo() {
   await borrarCookieSesion();
   await borrarCookieGrupo();
+  await olvidarPerfiles();
   redirect("/login");
 }
 
@@ -82,13 +86,30 @@ export async function crearGrupo(_prev: EstadoForm, fd: FormData): Promise<Estad
 
   const datos = esquemaDatosUsuario.safeParse(leerForm(fd, CAMPOS_PERSONA));
   if (!datos.success) return { error: primerError(datos.error) };
-  const pin = esquemaPin.safeParse(fd.get("pin"));
-  if (!pin.success) return { error: primerError(pin.error) };
-  if (fd.get("pin") !== fd.get("pin2")) return { error: "Los dos PIN no coinciden." };
+  // Si ya tiene sesión, el grupo nuevo queda entre los suyos (y puede usar su mismo PIN y su foto)
+  const yo = await usuarioActual();
+  const mismoPin = !!yo && fd.get("pin_modo") !== "otro";
+  let pinNuevo: string | null = null;
+  if (!mismoPin) {
+    const pin = esquemaPin.safeParse(fd.get("pin"));
+    if (!pin.success) return { error: primerError(pin.error) };
+    if (fd.get("pin") !== fd.get("pin2")) return { error: "Los dos PIN no coinciden." };
+    pinNuevo = pin.data;
+  }
   const foto = leerFotoDelForm(fd);
   if (foto.accion === "error") return { error: foto.error };
 
-  const r = await crearGrupoConAdmin({ codigo, nombre }, { ...datos.data, pin: pin.data });
+  const r = await crearGrupoConAdmin(
+    { codigo, nombre },
+    { ...datos.data, pin: pinNuevo },
+    yo
+      ? {
+          cuentaId: yo.cuenta_id,
+          copiarPinDe: mismoPin ? yo.id : undefined,
+          copiarFotoDe: foto.accion === "nada" && yo.foto_version != null ? yo.id : undefined,
+        }
+      : {},
+  );
   if (!r.ok) return { error: r.error };
   if (foto.accion === "poner") await guardarFoto(r.userId, foto.bytes, foto.tipo);
   await guardarCookieSesion(r.userId, r.sessionVersion);

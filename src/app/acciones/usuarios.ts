@@ -3,13 +3,14 @@
 import bcrypt from "bcryptjs";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { guardarCookieSesion, requerirAdmin, requerirUsuario } from "@/lib/auth";
+import { guardarCookieSesion, recordarPerfil, requerirAdmin, requerirUsuario } from "@/lib/auth";
 import { guardarConfiguracion, guardarConteoDesde, guardarPuntos } from "@/lib/datos/configuracion";
 import { CAMPOS_PUNTOS, leerPuntos } from "@/lib/calculos/puntos";
 import { esUuid, registrarAuditoria } from "@/lib/datos/eventos";
 import {
   actualizarDatosUsuario,
   aprobarPedido,
+  perfilesConMismoPin,
   rechazarPedido,
   cambiarPin,
   cambiarRolYEstado,
@@ -59,11 +60,21 @@ export async function cambiarMiPin(_prev: EstadoForm, fd: FormData): Promise<Est
   const [fila] = await sql<{ pin_hash: string }[]>`select pin_hash from users where id = ${yo.id}`;
   if (!fila || !(await bcrypt.compare(actual, fila.pin_hash))) return { error: "El PIN actual no es correcto." };
 
+  // En tus otros grupos también, si tenían este mismo PIN
+  const otros = yo.cuenta_id ? await perfilesConMismoPin(yo.cuenta_id, yo.id, actual) : [];
   await cambiarPin(yo.id, nuevo.data);
+  for (const id of otros) {
+    await cambiarPin(id, nuevo.data);
+    await recordarPerfil(id, await cerrarSesionesDe(id));
+  }
   // Cierra las sesiones de otros dispositivos y renueva la de este
   const version = await cerrarSesionesDe(yo.id);
   await guardarCookieSesion(yo.id, version);
-  return { ok: "PIN cambiado. Se cerró la sesión en tus otros dispositivos." };
+  return {
+    ok:
+      `PIN cambiado${otros.length === 1 ? " (también en tu otro grupo)" : otros.length > 1 ? ` (también en tus otros ${otros.length} grupos)` : ""}. ` +
+      "Se cerró la sesión en tus otros dispositivos.",
+  };
 }
 
 // ---------------------------------------------------------------------

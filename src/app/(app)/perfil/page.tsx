@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { InstalarApp } from "@/components/InstalarApp";
 import { Suspense } from "react";
-import { cambiarDeGrupo, cerrarSesion } from "@/app/acciones/sesion";
+import { cerrarSesion } from "@/app/acciones/sesion";
 import { actualizarMiPerfil, cambiarMiPin } from "@/app/acciones/usuarios";
 import { Avatar } from "@/components/Avatar";
 import { CamposPersona } from "@/components/CamposPersona";
@@ -71,17 +71,9 @@ async function Contenido() {
             Cerrar sesión en este celular
           </button>
         </form>
-        <form action={cambiarDeGrupo}>
-          <button type="submit" className={`${clasesBoton.secundario} w-full`}>
-            Cambiar de grupo
-          </button>
-        </form>
-        <p className="text-center text-xs text-apagado">
-          ¿Querés armar otro grupo?{" "}
-          <Link href="/crear" className="font-bold text-tinta">
-            Crear un grupo nuevo
-          </Link>
-        </p>
+        <Link href="/grupos" className={`${clasesBoton.secundario} w-full`}>
+          Tus grupos (cambiar, sumarte o crear)
+        </Link>
       </div>
     </>
   );

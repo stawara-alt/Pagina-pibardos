@@ -5,6 +5,8 @@ import { Cargando } from "@/components/ui";
 import { requerirUsuario } from "@/lib/auth";
 import { esUuid, obtenerEvento } from "@/lib/datos/eventos";
 import { grupoDeEvento } from "@/lib/datos/grupos";
+import { misPerfiles } from "@/lib/datos/usuarios";
+import { JuntadaDeOtroGrupo } from "@/components/JuntadaDeOtroGrupo";
 import { listarUsuarios } from "@/lib/datos/usuarios";
 import { mapaUsuarios, titulo } from "@/lib/eventos-ui";
 import { RegistrarLlegada } from "./RegistrarLlegada";
@@ -28,20 +30,11 @@ async function Contenido({ params, searchParams }: Props) {
   const [evento, usuarios] = await Promise.all([obtenerEvento(id, yo.grupo_id), listarUsuarios(yo.grupo_id, { incluirInactivos: true })]);
   if (!evento) {
     // QR de una juntada de otro grupo: se explica en vez de mostrar un 404
+    // Si también estás en ese grupo, pasás y se anota la llegada con la hora del escaneo
     const otro = esUuid(id) ? await grupoDeEvento(id) : null;
     if (!otro) notFound();
-    return (
-      <RegistrarLlegada
-        eventoId={id}
-        titulo={otro.nombre}
-        vencido={false}
-        mensajeFijo={{
-          tipo: "error",
-          titulo: "Ese QR es de otro grupo",
-          detalle: `Es una juntada de ${otro.nombre} y entraste con una cuenta de otro grupo. Cambiá de grupo desde Vos y escaneá de nuevo.`,
-        }}
-      />
-    );
+    const perfil = (await misPerfiles(yo.cuenta_id!)).find((p) => p.grupo_id === otro.id);
+    return <JuntadaDeOtroGrupo grupo={otro} perfil={perfil} siguiente={`/e/${id}/llegada`} porQR />;
   }
   return <RegistrarLlegada eventoId={evento.id} titulo={titulo(evento, mapaUsuarios(usuarios))} vencido={error === "vencido"} />;
 }

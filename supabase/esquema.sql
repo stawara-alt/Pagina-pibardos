@@ -48,6 +48,7 @@ create table users (
   rol               rol_usuario not null default 'normal',
   activo            boolean not null default true,
   pendiente         boolean not null default false,  -- pidió entrar y espera que un admin lo apruebe
+  cuenta_id         uuid not null default gen_random_uuid(),  -- la misma persona en varios grupos comparte cuenta_id
   intentos_fallidos int not null default 0,
   bloqueado_hasta   timestamptz,
   session_version   int not null default 1,   -- subirlo cierra todas sus sesiones
@@ -59,6 +60,7 @@ create table users (
   constraint telefono_formato check (telefono is null or telefono ~ '^549[0-9]{10}$')
 );
 create index users_grupo_idx on users (grupo_id);
+create index users_cuenta_idx on users (cuenta_id);
 
 -- ---------------------------------------------------------------------
 create table events (

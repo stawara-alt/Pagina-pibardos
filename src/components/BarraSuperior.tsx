@@ -46,9 +46,20 @@ async function GrupoYPerfil() {
   if (!yo) return null;
   const config = await obtenerConfiguracion(yo.grupo_id);
   return (
-    <Link href="/perfil" className="flex min-h-11 min-w-0 items-center gap-2 text-sm font-semibold text-apagado" aria-label={`${config.nombre_grupo}: tu perfil`}>
-      <span className="truncate">{config.nombre_grupo}</span>
-      <Avatar persona={yo} tamanio="sm" />
-    </Link>
+    <div className="flex min-w-0 items-center gap-2">
+      <Link
+        href="/grupos"
+        className="flex min-h-11 min-w-0 items-center gap-1 rounded-lg px-1 text-sm font-semibold text-apagado hover:text-tinta"
+        aria-label={`${config.nombre_grupo}: tus grupos`}
+      >
+        <span className="truncate">{config.nombre_grupo}</span>
+        <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M7 10l5 5 5-5" />
+        </svg>
+      </Link>
+      <Link href="/perfil" aria-label="Tu perfil" className="shrink-0">
+        <Avatar persona={yo} tamanio="sm" />
+      </Link>
+    </div>
   );
 }

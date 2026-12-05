@@ -1,6 +1,6 @@
 import "server-only";
 import { asegurarEsquema, sql } from "../db";
-import { hashearPin, type DatosUsuario } from "./usuarios";
+import { copiarFoto, hashearPin, type DatosUsuario, type Vinculo } from "./usuarios";
 
 export type GrupoPublico = { id: string; codigo: string; nombre: string };
 
@@ -28,10 +28,19 @@ export async function grupoDeEvento(eventoId: string): Promise<GrupoPublico | nu
 /** Crea un grupo nuevo con su primer admin. */
 export async function crearGrupoConAdmin(
   grupo: { codigo: string; nombre: string },
-  admin: DatosUsuario & { pin: string },
+  admin: DatosUsuario & { pin: string | null },
+  vinculo: Vinculo = {},
 ): Promise<{ ok: true; userId: string; sessionVersion: number; grupoId: string } | { ok: false; error: string }> {
   await asegurarEsquema();
-  const pinHash = await hashearPin(admin.pin);
+  let pinHash: string;
+  if (vinculo.copiarPinDe) {
+    const [f] = await sql<{ pin_hash: string }[]>`select pin_hash from users where id = ${vinculo.copiarPinDe}`;
+    if (!f) return { ok: false, error: "No se pudo usar tu PIN. Elegí uno." };
+    pinHash = f.pin_hash;
+  } else {
+    if (!admin.pin) return { ok: false, error: "Elegí un PIN." };
+    pinHash = await hashearPin(admin.pin);
+  }
   return sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(424243)`;
     const usado = await tx`select 1 from grupos where codigo = ${grupo.codigo}`;
@@ -40,10 +49,12 @@ export async function crearGrupoConAdmin(
       insert into grupos (codigo, nombre) values (${grupo.codigo}, ${grupo.nombre}) returning id
     `;
     const [u] = await tx<{ id: string; session_version: number }[]>`
-      insert into users (grupo_id, nombre, apodo, color, telefono, cumple, pin_hash, rol)
-      values (${g.id}, ${admin.nombre}, ${admin.apodo}, ${admin.color}, ${admin.telefono}, ${admin.cumple}, ${pinHash}, 'admin')
+      insert into users (grupo_id, nombre, apodo, color, telefono, cumple, pin_hash, rol, cuenta_id)
+      values (${g.id}, ${admin.nombre}, ${admin.apodo}, ${admin.color}, ${admin.telefono}, ${admin.cumple}, ${pinHash}, 'admin',
+              coalesce(${vinculo.cuentaId ?? null}::uuid, gen_random_uuid()))
       returning id, session_version
     `;
+    if (vinculo.copiarFotoDe) await copiarFoto(tx, vinculo.copiarFotoDe, u.id);
     return { ok: true, userId: u.id, sessionVersion: u.session_version, grupoId: g.id } as const;
   });
 }

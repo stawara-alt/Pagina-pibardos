@@ -23,6 +23,7 @@ function cliente(): postgres.Sql {
     idle_timeout: 20,
     // El pooler de Supabase (Supavisor) puede colgarse con consultas encadenadas.
     max_pipeline: 1,
+    onnotice: () => {}, // los avisos de "ya existe, se saltea" de la migración no hacen falta en el log
     query_timeout: 15,
     transform: { undefined: null },
     // Las columnas `date` (cumpleaños) se devuelven como texto "AAAA-MM-DD"
@@ -86,6 +87,8 @@ async function migrar(): Promise<void> {
               where table_schema = 'public' and table_name = 'users' and column_name = 'pendiente')
       and exists (select 1 from information_schema.columns
               where table_schema = 'public' and table_name = 'grupos' and column_name = 'conteo_desde')
+      and exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'users' and column_name = 'cuenta_id')
       as listo
   `;
   if (listo) return;
@@ -204,6 +207,10 @@ async function migrar(): Promise<void> {
     // 5. Puntos propios de cada grupo y reinicio del conteo de estadísticas
     await tx`alter table grupos add column if not exists puntos jsonb`;
     await tx`alter table grupos add column if not exists conteo_desde timestamptz`;
+
+    // 6. Una persona en varios grupos: sus perfiles (uno por grupo) comparten cuenta_id
+    await tx`alter table users add column if not exists cuenta_id uuid not null default gen_random_uuid()`;
+    await tx`create index if not exists users_cuenta_idx on users (cuenta_id)`;
 
     for (const tabla of ["gastos", "gasto_partes", "pagos"]) {
       await tx.unsafe(`alter table ${tabla} enable row level security`);

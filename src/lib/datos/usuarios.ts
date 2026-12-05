@@ -1,10 +1,11 @@
 import "server-only";
 import bcrypt from "bcryptjs";
+import type { ISql } from "postgres";
 import { asegurarEsquema, sql } from "../db";
 import type { Rol, Usuario } from "../tipos";
 
 const columnas = () => sql`
-  id, grupo_id, nombre, apodo, color, telefono, cumple, rol, activo,
+  id, grupo_id, nombre, apodo, color, telefono, cumple, rol, activo, cuenta_id,
   case when foto is not null then foto_version end as foto_version
 `;
 
@@ -167,10 +168,11 @@ export const MAX_PENDIENTES = 10;
 
 export async function crearPedido(
   grupoId: string,
-  datos: DatosUsuario & { pin: string },
-): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  datos: DatosUsuario & { pin: string | null },
+  vinculo: Vinculo = {},
+): Promise<{ ok: true; id: string; sessionVersion: number } | { ok: false; error: string }> {
   await asegurarEsquema();
-  const pinHash = await hashearPin(datos.pin);
+  const pinHash = await pinParaVinculo(datos.pin, vinculo);
   return sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext(${grupoId}))`;
     const [{ pendientes, repetido }] = await tx<{ pendientes: number; repetido: boolean }[]>`
@@ -186,13 +188,14 @@ export async function crearPedido(
     if (pendientes >= MAX_PENDIENTES) {
       return { ok: false, error: "Hay demasiados pedidos esperando. Pedile a un admin que los revise y probá de nuevo." } as const;
     }
-    const [{ id }] = await tx<{ id: string }[]>`
-      insert into users (grupo_id, nombre, apodo, color, telefono, cumple, pin_hash, rol, activo, pendiente)
+    const [{ id, session_version }] = await tx<{ id: string; session_version: number }[]>`
+      insert into users (grupo_id, nombre, apodo, color, telefono, cumple, pin_hash, rol, activo, pendiente, cuenta_id)
       values (${grupoId}, ${datos.nombre}, ${datos.apodo}, ${datos.color}, ${datos.telefono}, ${datos.cumple},
-              ${pinHash}, 'normal', false, true)
-      returning id
+              ${pinHash}, 'normal', false, true, coalesce(${vinculo.cuentaId ?? null}::uuid, gen_random_uuid()))
+      returning id, session_version
     `;
-    return { ok: true, id } as const;
+    if (vinculo.copiarFotoDe) await copiarFoto(tx, vinculo.copiarFotoDe, id);
+    return { ok: true, id, sessionVersion: session_version } as const;
   });
 }
 
@@ -209,4 +212,80 @@ export async function aprobarPedido(id: string, grupoId: string): Promise<Usuari
 /** Rechaza un pedido: se borra (todavía no tiene nada cargado). */
 export async function rechazarPedido(id: string, grupoId: string): Promise<void> {
   await sql`delete from users where id = ${id} and grupo_id = ${grupoId} and pendiente`;
+}
+
+// ---------------------------------------------------------------------
+// La misma persona en varios grupos: un perfil (fila de users) por grupo, todos
+// con la misma cuenta_id. Cada perfil tiene su nombre, foto, rol y PIN.
+
+/** Al crear un perfil en otro grupo desde la app: a qué cuenta va, y qué se copia. */
+export type Vinculo = { cuentaId?: string; copiarPinDe?: string; copiarFotoDe?: string };
+
+async function pinParaVinculo(pin: string | null, v: Vinculo): Promise<string> {
+  if (v.copiarPinDe) {
+    const [f] = await sql<{ pin_hash: string }[]>`select pin_hash from users where id = ${v.copiarPinDe}`;
+    if (f) return f.pin_hash;
+  }
+  if (!pin) throw new Error("Falta el PIN");
+  return hashearPin(pin);
+}
+
+export async function copiarFoto(tx: ISql, de: string, a: string): Promise<void> {
+  await tx`
+    update users set foto = o.foto, foto_tipo = o.foto_tipo, foto_version = users.foto_version + 1
+    from users o
+    where o.id = ${de} and users.id = ${a} and o.foto is not null
+  `;
+}
+
+export type PerfilMio = {
+  id: string;
+  grupo_id: string;
+  grupo_nombre: string;
+  grupo_codigo: string;
+  nombre: string;
+  apodo: string | null;
+  color: string;
+  foto_version: number | null;
+  rol: Rol;
+  activo: boolean;
+  pendiente: boolean;
+  session_version: number;
+};
+
+/** Todos los perfiles de una persona (uno por grupo). */
+export async function misPerfiles(cuentaId: string): Promise<PerfilMio[]> {
+  await asegurarEsquema();
+  return sql<PerfilMio[]>`
+    select u.id, u.grupo_id, g.nombre as grupo_nombre, g.codigo as grupo_codigo, u.nombre, u.apodo, u.color,
+      case when u.foto is not null then u.foto_version end as foto_version,
+      u.rol, u.activo, u.pendiente, u.session_version
+    from users u join grupos g on g.id = u.grupo_id
+    where u.cuenta_id = ${cuentaId}
+    order by lower(g.nombre)
+  `;
+}
+
+/** Junta dos cuentas: todos los perfiles de "origen" pasan a ser de "destino". */
+export async function vincularCuentas(destino: string, origen: string): Promise<void> {
+  if (destino === origen) return;
+  await sql`update users set cuenta_id = ${destino} where cuenta_id = ${origen}`;
+}
+
+/** Datos de un perfil para vincularlo (cuenta y versión de sesión). */
+export async function perfilParaVincular(id: string, grupoId: string) {
+  const filas = await sql<{ id: string; cuenta_id: string; session_version: number; activo: boolean; pendiente: boolean }[]>`
+    select id, cuenta_id, session_version, activo, pendiente from users where id = ${id} and grupo_id = ${grupoId}
+  `;
+  return filas[0] ?? null;
+}
+
+/** Perfiles de la cuenta (menos este) cuyo PIN actual es ese: para cambiarles el PIN a todos juntos. */
+export async function perfilesConMismoPin(cuentaId: string, sinEste: string, pin: string): Promise<string[]> {
+  const filas = await sql<{ id: string; pin_hash: string }[]>`
+    select id, pin_hash from users where cuenta_id = ${cuentaId} and id <> ${sinEste} and activo
+  `;
+  const iguales: string[] = [];
+  for (const f of filas) if (await bcrypt.compare(pin, f.pin_hash)) iguales.push(f.id);
+  return iguales;
 }

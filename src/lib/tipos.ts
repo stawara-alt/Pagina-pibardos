@@ -15,6 +15,8 @@ export type Usuario = {
   cumple: string | null; // "AAAA-MM-DD"
   rol: Rol;
   activo: boolean;
+  /** La misma persona en otros grupos tiene la misma cuenta_id. */
+  cuenta_id?: string;
 };
 
 export type Evento = {
