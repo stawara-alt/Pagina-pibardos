@@ -7,7 +7,7 @@ import type { CambioRsvp, Evento, Invitacion, Respuesta, TipoEvento } from "../t
 
 const columnas = () => sql`
   e.id, e.tipo, e.subtipo, e.titulo, e.lugar, e.hora_citada, e.fecha_fin, e.anfitrion_id,
-  e.creado_por, e.usa_qr, e.qr_abierto_por, e.hora_pinche, e.estado, e.es_retroactivo, e.notas
+  e.creado_por, e.usa_qr, e.qr_abierto_por, e.hora_pinche, e.estado, e.es_retroactivo, e.sin_respuestas, e.notas
 `;
 
 // Un evento sigue "vigente" hasta 12 h después de la hora citada (o hasta su fecha de fin).
@@ -288,5 +288,26 @@ export async function borrarEventoCancelado(id: string, grupoId: string, actor: 
     if (borrados.length === 0) return false;
     await registrarAuditoria(tx, { actor_id: actor, accion: "borrar_evento", campo: "evento", antes: descripcion });
     return true;
+  });
+}
+
+/** Marca (o desmarca) que las respuestas de una juntada pasada no cuentan para los puntos. */
+export async function marcarSinRespuestas(id: string, grupoId: string, valor: boolean, actor: string): Promise<void> {
+  await sql.begin(async (tx) => {
+    const r = await tx`
+      update events set sin_respuestas = ${valor}
+      where id = ${id} and grupo_id = ${grupoId} and sin_respuestas <> ${valor}
+      returning id
+    `;
+    if (r.length) {
+      await registrarAuditoria(tx, {
+        actor_id: actor,
+        accion: "editar_evento",
+        event_id: id,
+        campo: "sin_respuestas",
+        antes: String(!valor),
+        despues: String(valor),
+      });
+    }
   });
 }

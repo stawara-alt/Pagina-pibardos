@@ -34,6 +34,8 @@ export type Evento = {
   hora_pinche: Date | null;
   estado: EstadoEvento;
   es_retroactivo: boolean;
+  /** Las respuestas no cuentan para los puntos (juntada de antes de la app). */
+  sin_respuestas: boolean;
   notas: string | null;
 };
 

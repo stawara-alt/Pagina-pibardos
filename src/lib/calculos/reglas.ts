@@ -16,6 +16,8 @@ export type EventoCalculo = {
   usa_qr: boolean;
   anfitrion_id: string | null;
   creado_por: string;
+  /** Juntada de antes de la app (o cargada para atrás): las respuestas no cuentan. */
+  sin_respuestas?: boolean;
   invitaciones: { user_id: string; rsvp: Respuesta | null }[];
   asistencias: { user_id: string; llegada: Date | null; salida: Date | null; salida_automatica: boolean }[];
   historial: CambioRsvp[];
@@ -75,7 +77,9 @@ const minutos = (desde: Date, hasta: Date) => Math.round((hasta.getTime() - desd
 
 /** Una fila por cada persona invitada o que fue (y el anfitrión). */
 export function participaciones(e: EventoCalculo, config: ConfigReglas): Participacion[] {
-  const bajadas = bajadasDeUltimoMomento(e.historial, e.hora_citada, config.horas_ultimo_momento);
+  // Sin respuestas (juntada de antes de la app): no hay plantones, ni "cumplió", ni "no respondió"
+  const cuentanRespuestas = !e.sin_respuestas;
+  const bajadas = cuentanRespuestas ? bajadasDeUltimoMomento(e.historial, e.hora_citada, config.horas_ultimo_momento) : new Set<string>();
   const rsvpDe = new Map(e.invitaciones.map((i) => [i.user_id, i.rsvp]));
   const asistenciaDe = new Map(e.asistencias.map((a) => [a.user_id, a]));
   const personas = new Set<string>([
@@ -129,10 +133,10 @@ export function participaciones(e: EventoCalculo, config: ConfigReglas): Partici
       rsvp,
       esAnfitrion,
       organizo: fue && e.tipo !== "casa" && e.creado_por === userId,
-      planton: !fue && rsvp === "voy",
-      cumplio: fue && !esAnfitrion && rsvp === "voy",
-      sorpresa: fue && !esAnfitrion && rsvp === "no_voy",
-      sinResponder: !esAnfitrion && rsvp === null,
+      planton: cuentanRespuestas && !fue && rsvp === "voy",
+      cumplio: cuentanRespuestas && fue && !esAnfitrion && rsvp === "voy",
+      sorpresa: cuentanRespuestas && fue && !esAnfitrion && rsvp === "no_voy",
+      sinResponder: cuentanRespuestas && !esAnfitrion && rsvp === null,
       bajadaUltimoMomento: !fue && bajadas.has(userId),
       llegada,
       tardanzaMin,

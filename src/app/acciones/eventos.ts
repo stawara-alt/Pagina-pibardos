@@ -8,6 +8,7 @@ import {
   actualizarEvento,
   borrarEventoCancelado,
   cancelarEvento,
+  marcarSinRespuestas,
   crearEvento,
   esUuid,
   obtenerEvento,
@@ -179,4 +180,14 @@ export async function borrarCanceladaAccion(id: string): Promise<{ error?: strin
 export async function borrarCanceladaDesdeLaJuntada(fd: FormData): Promise<void> {
   const r = await borrarCanceladaAccion(String(fd.get("id") ?? ""));
   if (!r.error) redirect("/eventos");
+}
+
+/** Juntada de antes de la app: que las respuestas (voy / no voy / sin responder) no cuenten para los puntos. */
+export async function sinRespuestasAccion(fd: FormData): Promise<void> {
+  const yo = await requerirUsuario();
+  const id = String(fd.get("id") ?? "");
+  const evento = esUuid(id) ? await obtenerEvento(id, yo.grupo_id) : null;
+  if (!evento || !puedeGestionarEvento(evento, yo) || evento.estado !== "pinchado") return;
+  await marcarSinRespuestas(id, yo.grupo_id, fd.get("valor") === "1", yo.id);
+  refresh();
 }

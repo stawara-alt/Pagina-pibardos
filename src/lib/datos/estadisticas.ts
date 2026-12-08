@@ -17,6 +17,7 @@ export async function eventosParaCalculo(
 ): Promise<EventoEstadistica[]> {
   const eventos = await sql<Omit<EventoEstadistica, "invitaciones" | "asistencias" | "historial">[]>`
     select id, tipo, subtipo, titulo, lugar, hora_citada, hora_pinche, usa_qr, anfitrion_id, creado_por,
+      (es_retroactivo or sin_respuestas) as sin_respuestas,
       coalesce((select array_agg(b.user_id) from event_birthdays b where b.event_id = events.id), '{}') as cumpleaneros
     from events
     where grupo_id = ${grupoId} and estado = 'pinchado' and hora_citada >= ${desde} and hora_citada < ${hasta}

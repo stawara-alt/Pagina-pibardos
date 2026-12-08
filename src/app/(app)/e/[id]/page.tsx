@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { borrarCanceladaDesdeLaJuntada, cancelarEventoAccion, reactivarEventoAccion } from "@/app/acciones/eventos";
+import {
+  borrarCanceladaDesdeLaJuntada,
+  cancelarEventoAccion,
+  reactivarEventoAccion,
+  sinRespuestasAccion,
+} from "@/app/acciones/eventos";
 import { AvisosWhatsApp } from "@/components/AvisosWhatsApp";
 import { Avatar } from "@/components/Avatar";
 import { BotonEscanear } from "@/components/BotonEscanear";
@@ -111,6 +116,7 @@ async function Contenido({ params, searchParams }: Props) {
       };
     });
 
+  const respuestasNoCuentan = evento.sin_respuestas || evento.es_retroactivo;
   const porGrupo = new Map<string, Usuario[]>();
   for (const inv of evento.invitaciones) {
     const u = persona(inv.user_id);
@@ -256,8 +262,27 @@ async function Contenido({ params, searchParams }: Props) {
       )}
 
       <Subtitulo>Respuestas</Subtitulo>
+      {respuestasNoCuentan && (
+        <Hoja className="mb-3 border-talvez/50 bg-talvez-50 px-4 py-3">
+          <p className="font-semibold">
+            {evento.es_retroactivo ? "Cargada para atrás" : "De antes de la app"}: las respuestas no suman ni restan puntos.
+          </p>
+          <p className="text-sm text-apagado">Cuenta quién fue y, si hay horarios, a qué hora llegó y se fue.</p>
+          {evento.sin_respuestas && gestiono && (
+            <form action={sinRespuestasAccion} className="mt-1">
+              <input type="hidden" name="id" value={evento.id} />
+              <input type="hidden" name="valor" value="0" />
+              <button type="submit" className="min-h-10 text-sm font-semibold text-tinta">
+                Volver a contar las respuestas
+              </button>
+            </form>
+          )}
+        </Hoja>
+      )}
       <div className="space-y-3">
         {GRUPOS.map((g) => {
+          // Si las respuestas no cuentan, "sin responder" no dice nada
+          if (respuestasNoCuentan && g.clave === "sin") return null;
           const lista = porGrupo.get(g.clave) ?? [];
           if (lista.length === 0) return null;
           return (
@@ -282,6 +307,16 @@ async function Contenido({ params, searchParams }: Props) {
           );
         })}
       </div>
+
+      {!respuestasNoCuentan && gestiono && evento.estado === "pinchado" && (
+        <form action={sinRespuestasAccion} className="mt-2">
+          <input type="hidden" name="id" value={evento.id} />
+          <input type="hidden" name="valor" value="1" />
+          <button type="submit" className="min-h-11 w-full text-sm font-semibold text-tinta">
+            ¿Era de antes de la app? Que no cuenten las respuestas
+          </button>
+        </form>
+      )}
 
       {evento.historial.length > 0 && (
         <details className="group mt-4">

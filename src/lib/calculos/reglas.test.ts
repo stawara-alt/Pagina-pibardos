@@ -140,6 +140,39 @@ describe("fiabilidad", () => {
   });
 });
 
+describe("juntada de antes de la app (las respuestas no cuentan)", () => {
+  const e = juntada({
+    sin_respuestas: true,
+    invitaciones: [
+      { user_id: "tomi", rsvp: "voy" },
+      { user_id: "nico", rsvp: "no_voy" },
+      { user_id: "lu", rsvp: null },
+      { user_id: "cami", rsvp: "no_voy" },
+    ],
+    asistencias: [
+      { user_id: "nico", llegada: h("2026-12-11", "22:00"), salida: null, salida_automatica: true },
+      { user_id: "lu", llegada: h("2026-12-11", "21:35"), salida: null, salida_automatica: true },
+    ],
+    historial: [
+      { user_id: "cami", de: null, a: "voy", at: h("2026-12-09", "10:00") },
+      { user_id: "cami", de: "voy", a: "no_voy", at: h("2026-12-11", "20:00") },
+    ],
+  });
+  const ps = participaciones(e, config);
+
+  it("nadie queda como plantón, sorpresa, sin responder ni bajada", () => {
+    for (const p of ps) {
+      expect(p, p.userId).toMatchObject({ planton: false, sorpresa: false, sinResponder: false, cumplio: false, bajadaUltimoMomento: false });
+    }
+  });
+
+  it("lo demás sigue contando: quién fue, a qué hora llegó", () => {
+    expect(de(ps, "lu")).toMatchObject({ fue: true, llegoTarde: false });
+    expect(de(ps, "nico")).toMatchObject({ fue: true, tardanzaMin: 30, llegoTarde: true });
+    expect(de(ps, "tomi")).toMatchObject({ fue: false });
+  });
+});
+
 describe("organizador", () => {
   it("en una cena, el creador que fue figura como organizador (no como anfitrión)", () => {
     const e = juntada({

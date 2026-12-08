@@ -89,6 +89,8 @@ async function migrar(): Promise<void> {
               where table_schema = 'public' and table_name = 'grupos' and column_name = 'conteo_desde')
       and exists (select 1 from information_schema.columns
               where table_schema = 'public' and table_name = 'users' and column_name = 'cuenta_id')
+      and exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'events' and column_name = 'sin_respuestas')
       as listo
   `;
   if (listo) return;
@@ -211,6 +213,9 @@ async function migrar(): Promise<void> {
     // 6. Una persona en varios grupos: sus perfiles (uno por grupo) comparten cuenta_id
     await tx`alter table users add column if not exists cuenta_id uuid not null default gen_random_uuid()`;
     await tx`create index if not exists users_cuenta_idx on users (cuenta_id)`;
+
+    // 7. Juntadas de antes de la app: las respuestas (voy / no voy) no cuentan para los puntos
+    await tx`alter table events add column if not exists sin_respuestas boolean not null default false`;
 
     for (const tabla of ["gastos", "gasto_partes", "pagos"]) {
       await tx.unsafe(`alter table ${tabla} enable row level security`);

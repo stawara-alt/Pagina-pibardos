@@ -82,6 +82,7 @@ create table events (
   pinchado_por    uuid references users(id),
   estado          estado_evento not null default 'programado',
   es_retroactivo  boolean not null default false,
+  sin_respuestas  boolean not null default false,  -- de antes de la app: las respuestas no cuentan para los puntos
   notas           text,
   creado_at       timestamptz not null default now(),
   actualizado_at  timestamptz not null default now(),
