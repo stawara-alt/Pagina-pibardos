@@ -7,7 +7,7 @@ import type { CambioRsvp, Evento, Invitacion, Respuesta, TipoEvento } from "../t
 
 const columnas = () => sql`
   e.id, e.tipo, e.subtipo, e.titulo, e.lugar, e.hora_citada, e.fecha_fin, e.anfitrion_id,
-  e.creado_por, e.usa_qr, e.qr_abierto_por, e.hora_pinche, e.estado, e.es_retroactivo, e.sin_respuestas,
+  e.creado_por, e.usa_qr, e.qr_abierto_por, e.hora_pinche, e.estado, e.es_retroactivo, e.sin_respuestas, e.cancelada_ya_terminada,
   e.organizador_id, e.hora_boliche, e.notas
 `;
 
@@ -247,14 +247,23 @@ export async function actualizarEvento(id: string, datos: DatosEvento, actor: st
 
 export async function cancelarEvento(id: string, actor: string): Promise<void> {
   await sql.begin(async (tx) => {
-    await tx`update events set estado = 'cancelado', actualizado_at = now() where id = ${id}`;
+    await tx`
+      update events set estado = 'cancelado', cancelada_ya_terminada = (estado = 'pinchado'), actualizado_at = now()
+      where id = ${id} and estado <> 'cancelado'
+    `;
     await registrarAuditoria(tx, { actor_id: actor, accion: "cancelar_evento", event_id: id });
   });
 }
 
 export async function reactivarEvento(id: string, actor: string): Promise<void> {
   await sql.begin(async (tx) => {
-    await tx`update events set estado = 'programado', actualizado_at = now() where id = ${id} and estado = 'cancelado'`;
+    // Si ya había terminado cuando la cancelaron, vuelve a contar como terminada (con sus llegadas y salidas)
+    await tx`
+      update events
+      set estado = case when cancelada_ya_terminada then 'pinchado'::estado_evento else 'programado'::estado_evento end,
+          cancelada_ya_terminada = false, actualizado_at = now()
+      where id = ${id} and estado = 'cancelado'
+    `;
     await registrarAuditoria(tx, { actor_id: actor, accion: "reactivar_evento", event_id: id });
   });
 }

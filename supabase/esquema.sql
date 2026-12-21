@@ -85,6 +85,7 @@ create table events (
   sin_respuestas  boolean not null default false,  -- de antes de la app: las respuestas no cuentan para los puntos
   organizador_id  uuid references users(id),        -- salidas: quién la organiza (si no, el que la creó)
   hora_boliche    timestamptz,                       -- salidas con previa: a qué hora van al boliche
+  cancelada_ya_terminada boolean not null default false, -- la canceló un admin cuando ya había terminado
   notas           text,
   creado_at       timestamptz not null default now(),
   actualizado_at  timestamptz not null default now(),

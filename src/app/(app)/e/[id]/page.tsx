@@ -432,13 +432,15 @@ async function Contenido({ params, searchParams }: Props) {
               {vigente ? "Editar" : "Editar datos o invitados"}
             </Link>
           )}
-          {vigente && (
+          {(vigente || (evento.estado === "pinchado" && yo.rol === "admin")) && (
             <details className="group">
               <summary className={`${clasesBoton.peligro} w-full cursor-pointer list-none`}>Cancelar evento</summary>
               <form action={cancelarEventoAccion} className="mt-3 rounded-xl bg-novoy-50 p-4">
                 <input type="hidden" name="id" value={evento.id} />
                 <p className="mb-3 text-sm">
-                  Queda marcado como cancelado y no cuenta para las estadísticas. Acordate de avisar en el grupo.
+                  {vigente
+                    ? "Queda marcado como cancelado y no cuenta para las estadísticas. Acordate de avisar en el grupo."
+                    : "Ya terminó: si la cancelás, deja de contar para la tabla y las estadísticas (nadie suma ni resta por esta juntada). Las llegadas y salidas quedan guardadas por si la volvés a contar."}
                 </p>
                 <button type="submit" className="min-h-11 w-full rounded-xl bg-novoy px-4 font-bold text-white">
                   Sí, cancelarlo
@@ -446,11 +448,11 @@ async function Contenido({ params, searchParams }: Props) {
               </form>
             </details>
           )}
-          {evento.estado === "cancelado" && (
+          {evento.estado === "cancelado" && (!evento.cancelada_ya_terminada || yo.rol === "admin") && (
             <form action={reactivarEventoAccion}>
               <input type="hidden" name="id" value={evento.id} />
               <button type="submit" className={`${clasesBoton.secundario} w-full`}>
-                Volver a programarlo
+                {evento.cancelada_ya_terminada ? "Volver a contarla" : "Volver a programarlo"}
               </button>
             </form>
           )}

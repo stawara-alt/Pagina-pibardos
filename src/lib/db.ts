@@ -91,6 +91,8 @@ async function migrar(): Promise<void> {
               where table_schema = 'public' and table_name = 'events' and column_name = 'sin_respuestas')
       and exists (select 1 from information_schema.columns
               where table_schema = 'public' and table_name = 'events' and column_name = 'hora_boliche')
+      and exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'events' and column_name = 'cancelada_ya_terminada')
       as listo
   `;
   if (listo) return;
@@ -226,6 +228,9 @@ async function migrar(): Promise<void> {
     await tx`alter table events drop constraint if exists anfitrion_solo_en_casa`;
     await tx`alter table events drop constraint if exists anfitrion_en_casa_o_previa`;
     await tx`alter table events add constraint anfitrion_en_casa_o_previa check (tipo::text in ('casa', 'salida') or anfitrion_id is null)`;
+
+    // 9. Un admin puede cancelar una juntada que ya terminó: se recuerda para poder devolverla tal cual
+    await tx`alter table events add column if not exists cancelada_ya_terminada boolean not null default false`;
 
     for (const tabla of ["gastos", "gasto_partes", "pagos"]) {
       await tx.unsafe(`alter table ${tabla} enable row level security`);

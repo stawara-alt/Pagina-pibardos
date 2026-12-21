@@ -40,6 +40,8 @@ export type Evento = {
   organizador_id: string | null;
   /** Salidas con previa: a qué hora van al boliche. */
   hora_boliche: Date | null;
+  /** La canceló un admin cuando ya había terminado: al reactivarla vuelve a contar como terminada. */
+  cancelada_ya_terminada: boolean;
   notas: string | null;
 };
 

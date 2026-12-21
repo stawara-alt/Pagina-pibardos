@@ -208,7 +208,9 @@ export async function cancelarEventoAccion(fd: FormData): Promise<void> {
   const id = String(fd.get("id") ?? "");
   const evento = await obtenerEvento(id, yo.grupo_id);
   if (!evento || !puedeGestionarEvento(evento, yo)) redirect("/eventos");
-  if (evento.estado === "programado" || evento.estado === "en_curso") await cancelarEvento(id, yo.id);
+  // Las que vienen o están en curso: quien la gestiona. Las que ya terminaron: solo un admin.
+  const vigente = evento.estado === "programado" || evento.estado === "en_curso";
+  if (vigente || (evento.estado === "pinchado" && yo.rol === "admin")) await cancelarEvento(id, yo.id);
   redirect(`/e/${id}`);
 }
 
@@ -217,6 +219,8 @@ export async function reactivarEventoAccion(fd: FormData): Promise<void> {
   const id = String(fd.get("id") ?? "");
   const evento = await obtenerEvento(id, yo.grupo_id);
   if (!evento || !puedeGestionarEvento(evento, yo)) redirect("/eventos");
+  // Una que ya había terminado solo la devuelve un admin (vuelve a sumar puntos)
+  if (evento.cancelada_ya_terminada && yo.rol !== "admin") redirect(`/e/${id}`);
   await reactivarEvento(id, yo.id);
   redirect(`/e/${id}`);
 }

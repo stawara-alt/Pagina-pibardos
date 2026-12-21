@@ -144,6 +144,8 @@ Las tablas nuevas se crean solas la primera vez que se abre la app: no hay que t
 
 **Juntadas de antes de la app.** En una juntada ya cerrada, el que la armó, el anfitrión o un admin puede tocar **"¿Era de antes de la app? Que no cuenten las respuestas"** (abajo de Respuestas): nadie suma ni resta por voy / no voy / no respondió, y sigue contando quién fue y los horarios. Se puede deshacer. Las cargadas para atrás ya funcionan así.
 
+**Cancelar.** Una juntada que viene o está en curso la puede cancelar el que la armó, el anfitrión, el organizador o un admin (abajo de todo en la juntada: **Cancelar evento**). Una que **ya terminó** solo la cancela un admin: deja de contar para la tabla y las estadísticas, pero las llegadas y salidas quedan guardadas. Con **Volver a contarla** (solo admins) vuelve a sumar como antes.
+
 **El que arma la juntada ya va.** Al crearla, queda con "Voy" sin tener que confirmar (si al final no puede, lo cambia como cualquiera). No aplica a las cargadas para atrás.
 
 **Borrar juntadas canceladas (admins).** En **Eventos**, deslizá una juntada cancelada hacia la izquierda: aparece un tachito; tocalo y confirmá con **¿Borrar?**. También desde la juntada: **Borrar del todo**. Se borra con sus respuestas; si tenía gastos, quedan en Cuentas sin juntada. Solo se pueden borrar las canceladas.
