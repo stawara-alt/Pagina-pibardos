@@ -33,6 +33,9 @@ async function Contenido() {
       valores={{
         tipo: "casa",
         anfitrion_id: yo.id,
+        organizador_id: yo.id,
+        hay_previa: true,
+        hora_boliche: null,
         subtipo: null,
         titulo: null,
         lugar: null,

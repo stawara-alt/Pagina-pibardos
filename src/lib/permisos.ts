@@ -5,28 +5,25 @@ import type { Evento, Usuario } from "./tipos";
 
 type Quien = Pick<Usuario, "id" | "rol">;
 
-/** Editar, cancelar y avisar por WhatsApp: creador, anfitrión o admin. */
-export function puedeGestionarEvento(evento: Pick<Evento, "creado_por" | "anfitrion_id">, u: Quien): boolean {
-  return u.rol === "admin" || evento.creado_por === u.id || evento.anfitrion_id === u.id;
+/** Editar, cancelar y avisar por WhatsApp: creador, anfitrión, organizador (salidas) o admin. */
+export function puedeGestionarEvento(
+  evento: Pick<Evento, "creado_por" | "anfitrion_id"> & {
+    organizador_id?: string | null;
+  },
+  u: Quien,
+): boolean {
+  return u.rol === "admin" || evento.creado_por === u.id || evento.anfitrion_id === u.id || evento.organizador_id === u.id;
 }
 
 /** Se puede responder si estás invitado, el evento no se canceló ni terminó y todavía no llegó la hora citada. */
-export function puedeResponder(
-  evento: Pick<Evento, "estado" | "hora_citada">,
-  invitado: boolean,
-  ahora: Date,
-): boolean {
+export function puedeResponder(evento: Pick<Evento, "estado" | "hora_citada">, invitado: boolean, ahora: Date): boolean {
   if (!invitado) return false;
   if (evento.estado === "cancelado" || evento.estado === "pinchado") return false;
   return ahora.getTime() < evento.hora_citada.getTime();
 }
 
 /** Motivo legible por el que no se puede responder (o null si se puede). */
-export function motivoNoResponder(
-  evento: Pick<Evento, "estado" | "hora_citada">,
-  invitado: boolean,
-  ahora: Date,
-): string | null {
+export function motivoNoResponder(evento: Pick<Evento, "estado" | "hora_citada">, invitado: boolean, ahora: Date): string | null {
   if (!invitado) return "No estás en la lista de invitados.";
   if (evento.estado === "cancelado") return "Se canceló.";
   if (evento.estado === "pinchado") return "Ya terminó.";

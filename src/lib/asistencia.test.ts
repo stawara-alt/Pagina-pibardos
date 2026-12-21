@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { horaEnJuntada, mensajeLlegada, puedeMostrarQR, puedePinchar } from "./asistencia";
+import { horaDeReferencia, horaEnJuntada, mensajeLlegada, puedeMostrarQR, puedePinchar } from "./asistencia";
 import { desdeInputs } from "./time";
 
 describe("mensajeLlegada", () => {
@@ -54,7 +54,31 @@ describe("quién muestra el QR", () => {
     expect(puedeMostrarQR(cena, { id: "sofi" })).toBe(true);
     expect(puedeMostrarQR(cena, admin)).toBe(false);
   });
+  it("salida sin previa: el organizador elegido, no el que la cargó", () => {
+    const salida = { usa_qr: true, anfitrion_id: null, creado_por: "juan", organizador_id: "lu" };
+    expect(puedeMostrarQR(salida, { id: "lu" })).toBe(true);
+    expect(puedeMostrarQR(salida, { id: "juan" })).toBe(false);
+  });
+  it("salida con previa: el de la previa", () => {
+    const salida = { usa_qr: true, anfitrion_id: "jero", creado_por: "juan", organizador_id: "lu" };
+    expect(puedeMostrarQR(salida, { id: "jero" })).toBe(true);
+    expect(puedeMostrarQR(salida, { id: "lu" })).toBe(false);
+  });
   it("si la juntada no usa QR, nadie", () => {
     expect(puedeMostrarQR({ ...casa, usa_qr: false }, { id: "jero" })).toBe(false);
+  });
+});
+
+describe("horaDeReferencia", () => {
+  const previa = new Date("2026-12-12T02:00:00Z"); // 23:00 en Buenos Aires
+  const boliche = new Date("2026-12-12T04:30:00Z"); // 01:30
+  it("antes del boliche, la hora de la previa", () => {
+    expect(horaDeReferencia({ hora_citada: previa, hora_boliche: boliche }, new Date("2026-12-12T03:00:00Z"))).toBe(previa);
+  });
+  it("desde la hora del boliche, la del boliche", () => {
+    expect(horaDeReferencia({ hora_citada: previa, hora_boliche: boliche }, boliche)).toBe(boliche);
+  });
+  it("sin hora de boliche, siempre la citada", () => {
+    expect(horaDeReferencia({ hora_citada: previa, hora_boliche: null }, new Date("2026-12-12T06:00:00Z"))).toBe(previa);
   });
 });

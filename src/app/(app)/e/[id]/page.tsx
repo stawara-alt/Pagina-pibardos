@@ -36,7 +36,10 @@ import { urlBase } from "@/lib/url";
 
 export const metadata: Metadata = { title: "Evento" };
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ nuevo?: string }> };
+type Props = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ nuevo?: string; termino?: string }>;
+};
 
 export default function PaginaEvento(props: Props) {
   return (
@@ -56,7 +59,7 @@ const GRUPOS: { clave: Respuesta | "sin"; titulo: string; color: string }[] = [
 async function Contenido({ params, searchParams }: Props) {
   const yo = await requerirUsuario();
   const { id } = await params;
-  const { nuevo } = await searchParams;
+  const { nuevo, termino } = await searchParams;
   if (!esUuid(id)) notFound();
   const [evento, usuarios, config, base, gastos] = await Promise.all([
     obtenerEvento(id, yo.grupo_id),
@@ -85,6 +88,7 @@ async function Contenido({ params, searchParams }: Props) {
   const cumpleaneros = evento.cumpleaneros.map(persona).filter((u): u is Usuario => !!u);
   const anfitrion = evento.anfitrion_id ? persona(evento.anfitrion_id) : undefined;
   const creador = persona(evento.creado_por);
+  const organizador = persona(evento.organizador_id ?? evento.creado_por);
 
   // Durante la juntada
   const desdeCitada = ahora.getTime() - evento.hora_citada.getTime();
@@ -93,7 +97,8 @@ async function Contenido({ params, searchParams }: Props) {
   const pinchoYo = vigente && puedePinchar(evento, yo) && (enCurso || desdeCitada >= 0);
   // Los demás marcan su llegada escaneando el QR del anfitrión desde la app
   const yaLlegue = evento.asistencias.some((a) => a.user_id === yo.id && a.llegada);
-  const escaneo = vigente && evento.usa_qr && !puedeMostrarQR(evento, yo) && !yaLlegue && (enCurso || desdeCitada > -2 * 3600_000);
+  const escaneo =
+    vigente && evento.usa_qr && !puedeMostrarQR(evento, yo) && !yaLlegue && (enCurso || desdeCitada > -2 * 3600_000);
   const sinCerrar = vigente && desdeCitada > config.horas_aviso_pinche * 3600_000;
   const corrijo = puedeCorregir(evento, yo);
   const marcaron = enCurso ? await quienMarcoSalidas(evento.id) : new Map<string, string>();
@@ -149,37 +154,89 @@ async function Contenido({ params, searchParams }: Props) {
         </p>
       )}
 
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-        <dt className="text-apagado">Cuándo</dt>
-        <dd className="font-semibold first-letter:uppercase">
-          {evento.fecha_fin && diaCorto(evento.fecha_fin) !== diaCorto(evento.hora_citada)
-            ? `Del ${diaCorto(evento.hora_citada)} al ${diaCorto(evento.fecha_fin)}, arranca ${hora(evento.hora_citada)}`
-            : `${diaLargo(evento.hora_citada)}, ${evento.tipo === "casa" ? "llegada" : "a las"} ${hora(evento.hora_citada)}`}
-        </dd>
-        {evento.lugar && (
-          <>
-            <dt className="text-apagado">Dónde</dt>
-            <dd className="font-semibold">{evento.lugar}</dd>
-          </>
-        )}
-        <dt className="text-apagado">{anfitrion ? "Pone casa" : "Organiza"}</dt>
-        <dd className="flex items-center gap-2 font-semibold">
-          {(anfitrion ?? creador) && <Avatar persona={(anfitrion ?? creador)!} tamanio="sm" />}
-          {anfitrion ? nombreCorto(anfitrion) : creador ? nombreCorto(creador) : "—"}
-        </dd>
-        <dt className="text-apagado">Tipo</dt>
-        <dd className="font-semibold">
-          {ETIQUETA_TIPO[evento.tipo]}
-          {evento.subtipo && `: ${evento.subtipo}`}
-          {!evento.usa_qr && <span className="font-normal text-apagado"> (sin QR, solo asistencia)</span>}
-        </dd>
-        {cumpleaneros.length > 0 && (
-          <>
-            <dt className="text-apagado">Cumple</dt>
-            <dd className="font-semibold">🎂 {cumpleaneros.map(nombreCorto).join(", ")}</dd>
-          </>
-        )}
-      </dl>
+      {evento.tipo === "salida" ? (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+          <dt className="text-apagado">Organiza</dt>
+          <dd className="flex items-center gap-2 font-semibold">
+            {organizador && <Avatar persona={organizador} tamanio="sm" />}
+            {organizador ? nombreCorto(organizador) : "—"}
+          </dd>
+          {anfitrion && (
+            <>
+              <dt className="text-apagado">Previa</dt>
+              <dd className="font-semibold first-letter:uppercase">
+                <span className="flex items-center gap-2">
+                  <Avatar persona={anfitrion} tamanio="sm" />
+                  En lo de {nombreCorto(anfitrion)}
+                </span>
+                <span className="block font-normal">
+                  {diaLargo(evento.hora_citada)}, {hora(evento.hora_citada)}
+                </span>
+              </dd>
+            </>
+          )}
+          <dt className="text-apagado">Boliche</dt>
+          <dd className="font-semibold">
+            {evento.lugar ?? "A definir"}
+            <span className="block font-normal first-letter:uppercase">
+              {anfitrion
+                ? evento.hora_boliche
+                  ? `${hora(evento.hora_boliche)}`
+                  : "Después de la previa"
+                : `${diaLargo(evento.hora_citada)}, ${hora(evento.hora_citada)}`}
+            </span>
+          </dd>
+          {evento.estado === "pinchado" && evento.hora_pinche ? (
+            <>
+              <dt className="text-apagado">Terminó</dt>
+              <dd className="font-semibold">A las {hora(evento.hora_pinche)}</dd>
+            </>
+          ) : (
+            <>
+              <dt className="text-apagado">Termina</dt>
+              <dd className="font-semibold">Cuando se va el último del boliche</dd>
+            </>
+          )}
+          {cumpleaneros.length > 0 && (
+            <>
+              <dt className="text-apagado">Cumple</dt>
+              <dd className="font-semibold">🎂 {cumpleaneros.map(nombreCorto).join(", ")}</dd>
+            </>
+          )}
+        </dl>
+      ) : (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+          <dt className="text-apagado">Cuándo</dt>
+          <dd className="font-semibold first-letter:uppercase">
+            {evento.fecha_fin && diaCorto(evento.fecha_fin) !== diaCorto(evento.hora_citada)
+              ? `Del ${diaCorto(evento.hora_citada)} al ${diaCorto(evento.fecha_fin)}, arranca ${hora(evento.hora_citada)}`
+              : `${diaLargo(evento.hora_citada)}, ${evento.tipo === "casa" ? "llegada" : "a las"} ${hora(evento.hora_citada)}`}
+          </dd>
+          {evento.lugar && (
+            <>
+              <dt className="text-apagado">Dónde</dt>
+              <dd className="font-semibold">{evento.lugar}</dd>
+            </>
+          )}
+          <dt className="text-apagado">{anfitrion ? "Pone casa" : "Organiza"}</dt>
+          <dd className="flex items-center gap-2 font-semibold">
+            {(anfitrion ?? creador) && <Avatar persona={(anfitrion ?? creador)!} tamanio="sm" />}
+            {anfitrion ? nombreCorto(anfitrion) : creador ? nombreCorto(creador) : "—"}
+          </dd>
+          <dt className="text-apagado">Tipo</dt>
+          <dd className="font-semibold">
+            {ETIQUETA_TIPO[evento.tipo]}
+            {evento.subtipo && `: ${evento.subtipo}`}
+            {!evento.usa_qr && <span className="font-normal text-apagado"> (sin QR, solo asistencia)</span>}
+          </dd>
+          {cumpleaneros.length > 0 && (
+            <>
+              <dt className="text-apagado">Cumple</dt>
+              <dd className="font-semibold">🎂 {cumpleaneros.map(nombreCorto).join(", ")}</dd>
+            </>
+          )}
+        </dl>
+      )}
       {evento.notas && <p className="mt-3 rounded-xl bg-hoja p-3 text-sm whitespace-pre-line">{evento.notas}</p>}
 
       {miInvitacion && vigente && desdeCitada < 0 && (
@@ -189,7 +246,11 @@ async function Contenido({ params, searchParams }: Props) {
         </section>
       )}
 
-      {(muestroQR || escaneo || (enCurso && evento.usa_qr) || pinchoYo || (vigente && !evento.usa_qr && corrijo && desdeCitada >= 0)) && (
+      {(muestroQR ||
+        escaneo ||
+        (enCurso && evento.usa_qr) ||
+        pinchoYo ||
+        (vigente && !evento.usa_qr && corrijo && desdeCitada >= 0)) && (
         <section className="mt-6 space-y-3">
           <h2 className="font-display text-2xl font-bold">{enCurso ? "En la juntada" : "Llegadas"}</h2>
           {sinCerrar && (pinchoYo || corrijo) && (
@@ -201,7 +262,8 @@ async function Contenido({ params, searchParams }: Props) {
             <div>
               <BotonEscanear eventoId={evento.id} />
               <p className="mt-1.5 text-center text-xs text-apagado">
-                Cuando llegues, escaneá el QR del celular de {anfitrion ? nombreCorto(anfitrion) : creador ? nombreCorto(creador) : "quien la organiza"}.
+                Cuando llegues, escaneá el QR del celular de{" "}
+                {anfitrion ? nombreCorto(anfitrion) : organizador ? nombreCorto(organizador) : "quien la organiza"}.
               </p>
             </div>
           )}
@@ -210,8 +272,17 @@ async function Contenido({ params, searchParams }: Props) {
               {enCurso ? "Mostrar el QR" : "Abrir QR para las llegadas"}
             </Link>
           )}
-          {enCurso && evento.usa_qr && <EnVivo eventoId={evento.id} yoId={yo.id} personas={enVivo} />}
-          {pinchoYo && evento.usa_qr && <PanelPinche eventoId={evento.id} oscuro={false} mostrarAhora={desdeCitada < 24 * 3600_000} />}
+          {enCurso && evento.usa_qr && (
+            <EnVivo eventoId={evento.id} yoId={yo.id} personas={enVivo} salida={evento.tipo === "salida"} />
+          )}
+          {pinchoYo && evento.usa_qr && (
+            <PanelPinche
+              eventoId={evento.id}
+              oscuro={false}
+              mostrarAhora={desdeCitada < 24 * 3600_000}
+              salida={evento.tipo === "salida"}
+            />
+          )}
           {vigente && !evento.usa_qr && corrijo && desdeCitada >= 0 && (
             <Link href={`/e/${evento.id}/asistencia`} className={`${clasesBoton.primario} w-full`}>
               Marcar quién fue y cerrar
@@ -238,6 +309,7 @@ async function Contenido({ params, searchParams }: Props) {
               lugar: evento.lugar,
               hora_citada: evento.hora_citada,
               fecha_fin: evento.fecha_fin,
+              hora_boliche: evento.hora_boliche,
               anfitrion: anfitrion ?? null,
               cumpleaneros,
               link: `${base}/e/${evento.id}`,
@@ -248,6 +320,14 @@ async function Contenido({ params, searchParams }: Props) {
 
       {evento.estado === "pinchado" && (
         <>
+          {termino === "1" && evento.tipo === "salida" && evento.hora_pinche && (
+            <p
+              role="status"
+              className="mt-6 rounded-xl border border-linea bg-tinta-50 px-4 py-3 font-semibold text-tinta-oscura"
+            >
+              Se fue el último: la salida terminó a las {hora(evento.hora_pinche)}. Ya cuenta en la tabla.
+            </p>
+          )}
           <LineaDeTiempo evento={evento} usuarios={mapa} tolerancia={config.tolerancia_min} />
           {corrijo && (
             <Link href={`/e/${evento.id}/asistencia`} className="mt-3 block text-center text-sm font-semibold text-tinta">
@@ -434,7 +514,8 @@ function GastosDeLaJuntada({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{g.descripcion}</span>
                       <span className="block text-sm text-apagado">
-                        {g.pagado_por === yoId ? "Pagaste vos" : `Pagó ${u ? nombreCorto(u) : "alguien"}`}, entre {g.partes.length}
+                        {g.pagado_por === yoId ? "Pagaste vos" : `Pagó ${u ? nombreCorto(u) : "alguien"}`}, entre{" "}
+                        {g.partes.length}
                       </span>
                     </span>
                     <span className="font-bold tabular-nums">{formatearPesos(g.monto)}</span>
@@ -463,4 +544,8 @@ function GastosDeLaJuntada({
   );
 }
 
-const TEXTO_RSVP: Record<Respuesta, string> = { voy: "Voy", no_voy: "No voy", tal_vez: "Tal vez" };
+const TEXTO_RSVP: Record<Respuesta, string> = {
+  voy: "Voy",
+  no_voy: "No voy",
+  tal_vez: "Tal vez",
+};

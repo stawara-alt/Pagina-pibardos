@@ -18,7 +18,7 @@ import {
 } from "@/lib/datos/eventos";
 import { listarUsuarios } from "@/lib/datos/usuarios";
 import { mapaUsuarios, titulo } from "@/lib/eventos-ui";
-import { diaMes } from "@/lib/time";
+import { diaMes, sumarDias } from "@/lib/time";
 import { puedeGestionarEvento } from "@/lib/permisos";
 import { desdeInputs } from "@/lib/time";
 import type { Respuesta } from "@/lib/tipos";
@@ -36,8 +36,17 @@ const textoOpcional = (max: number) =>
 
 const esquemaEvento = z
   .object({
-    tipo: z.enum(["casa", "cena", "especial"], { message: "Elegí qué tipo de evento es" }),
+    tipo: z.enum(["casa", "cena", "especial", "salida"], {
+      message: "Elegí qué tipo de evento es",
+    }),
     anfitrion_id: z.string().nullable(),
+    organizador_id: z.string().nullable(),
+    hay_previa: z.string().nullable(),
+    hora_boliche: z
+      .string()
+      .nullable()
+      .transform((s) => (s ?? "").trim() || null)
+      .refine((s) => s === null || /^\d{1,2}:\d{2}$/.test(s), "Revisá la hora del boliche"),
     subtipo: textoOpcional(30),
     titulo: textoOpcional(60),
     lugar: textoOpcional(80),
@@ -51,11 +60,23 @@ const esquemaEvento = z
     if (d.tipo === "casa" && !(d.anfitrion_id && esUuid(d.anfitrion_id))) {
       ctx.addIssue({ code: "custom", message: "Elegí quién pone casa" });
     }
+    if (d.tipo === "salida" && d.hay_previa === "on" && !(d.anfitrion_id && esUuid(d.anfitrion_id))) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Elegí en lo de quién es la previa",
+      });
+    }
+    if (d.organizador_id && !esUuid(d.organizador_id)) {
+      ctx.addIssue({ code: "custom", message: "Elegí quién organiza" });
+    }
     if (d.tipo === "cena" && !d.lugar) {
       ctx.addIssue({ code: "custom", message: "Poné dónde es la cena" });
     }
     if (d.tipo === "especial" && !d.subtipo && !d.titulo) {
-      ctx.addIssue({ code: "custom", message: "Poné qué es (recital, viaje, partido…) o un título" });
+      ctx.addIssue({
+        code: "custom",
+        message: "Poné qué es (recital, viaje, partido…) o un título",
+      });
     }
   });
 
@@ -67,7 +88,21 @@ export async function guardarEvento(_prev: EstadoForm, fd: FormData): Promise<Es
   const yo = await requerirUsuario();
   const idEditar = typeof fd.get("id") === "string" && fd.get("id") ? String(fd.get("id")) : null;
 
-  const campos = ["tipo", "anfitrion_id", "subtipo", "titulo", "lugar", "fecha", "hora", "fecha_fin", "usa_qr", "notas"];
+  const campos = [
+    "tipo",
+    "anfitrion_id",
+    "organizador_id",
+    "hay_previa",
+    "hora_boliche",
+    "subtipo",
+    "titulo",
+    "lugar",
+    "fecha",
+    "hora",
+    "fecha_fin",
+    "usa_qr",
+    "notas",
+  ];
   const crudo: Record<string, string | null> = {};
   for (const c of campos) {
     const v = fd.get(c);
@@ -77,10 +112,17 @@ export async function guardarEvento(_prev: EstadoForm, fd: FormData): Promise<Es
   if (!r.success) return { error: primerError(r.error) };
   const d = r.data;
 
+  const conPrevia = d.tipo === "salida" && d.hay_previa === "on";
   let horaCitada: Date;
   let fechaFin: Date | null = null;
+  let horaBoliche: Date | null = null;
   try {
     horaCitada = desdeInputs(d.fecha, d.hora);
+    // Salida con previa: la hora es la de la previa; el boliche, si es "antes", es al día siguiente (pasada la medianoche)
+    if (conPrevia && d.hora_boliche) {
+      horaBoliche = desdeInputs(d.fecha, d.hora_boliche);
+      if (horaBoliche.getTime() <= horaCitada.getTime()) horaBoliche = sumarDias(horaBoliche, 1);
+    }
     if (d.tipo === "especial" && d.fecha_fin) {
       fechaFin = desdeInputs(d.fecha_fin, "23:59");
       if (fechaFin.getTime() < horaCitada.getTime()) return { error: "La fecha de fin es anterior al inicio." };
@@ -91,13 +133,21 @@ export async function guardarEvento(_prev: EstadoForm, fd: FormData): Promise<Es
 
   // Solo personas activas que existan
   const activos = new Set((await listarUsuarios(yo.grupo_id)).map((u) => u.id));
-  const anfitrion = d.tipo === "casa" ? d.anfitrion_id : null;
+  const anfitrion = d.tipo === "casa" || conPrevia ? d.anfitrion_id : null;
   if (anfitrion && !activos.has(anfitrion)) return { error: "Esa persona no está activa." };
+  // En una salida se elige quién organiza (por defecto, el que la crea)
+  const organizador = d.tipo === "salida" ? d.organizador_id || yo.id : null;
+  if (organizador && !activos.has(organizador)) return { error: "Quien organiza no está activo." };
   const cumpleaneros = leerLista(fd, "cumpleaneros").filter((id) => activos.has(id));
-  // El anfitrión y los cumpleañeros siempre están invitados
-  const invitados = [...new Set([...leerLista(fd, "invitados"), ...cumpleaneros, ...(anfitrion ? [anfitrion] : [])])].filter(
-    (id) => activos.has(id),
-  );
+  // El anfitrión, el organizador y los cumpleañeros siempre están invitados
+  const invitados = [
+    ...new Set([
+      ...leerLista(fd, "invitados"),
+      ...cumpleaneros,
+      ...(anfitrion ? [anfitrion] : []),
+      ...(organizador ? [organizador] : []),
+    ]),
+  ].filter((id) => activos.has(id));
   if (invitados.length === 0) return { error: "Invitá al menos a una persona." };
 
   const datos: DatosEvento = {
@@ -108,6 +158,8 @@ export async function guardarEvento(_prev: EstadoForm, fd: FormData): Promise<Es
     hora_citada: horaCitada,
     fecha_fin: fechaFin,
     anfitrion_id: anfitrion,
+    organizador_id: organizador,
+    hora_boliche: horaBoliche,
     usa_qr: d.tipo === "especial" ? d.usa_qr === "on" : true,
     notas: d.notas,
     invitados,
@@ -117,7 +169,10 @@ export async function guardarEvento(_prev: EstadoForm, fd: FormData): Promise<Es
   if (idEditar) {
     const evento = await obtenerEvento(idEditar, yo.grupo_id);
     if (!evento) return { error: "Ese evento no existe." };
-    if (!puedeGestionarEvento(evento, yo)) return { error: "Solo el creador, el anfitrión o un admin pueden editarlo." };
+    if (!puedeGestionarEvento(evento, yo))
+      return {
+        error: "Solo quien la creó, el anfitrión, el organizador o un admin pueden editarla.",
+      };
     // Al editar se conservan invitados inactivos que ya estaban (no aparecen en el formulario)
     const inactivosQueEstaban = evento.invitaciones.map((i) => i.user_id).filter((id) => !activos.has(id));
     datos.invitados = [...new Set([...datos.invitados, ...inactivosQueEstaban])];
@@ -127,7 +182,9 @@ export async function guardarEvento(_prev: EstadoForm, fd: FormData): Promise<Es
 
   // Una juntada que ya pasó se carga "retroactiva": sin QR, y después se marca quién fue
   if (horaCitada.getTime() < Date.now() - 60 * 60_000) {
-    const id = await crearEvento(yo.grupo_id, datos, yo.id, { retroactivo: true });
+    const id = await crearEvento(yo.grupo_id, datos, yo.id, {
+      retroactivo: true,
+    });
     redirect(`/e/${id}/asistencia`);
   }
   const id = await crearEvento(yo.grupo_id, datos, yo.id);

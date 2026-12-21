@@ -13,9 +13,7 @@ function cliente(): postgres.Sql {
   if (globalThis.__sql) return globalThis.__sql;
   const url = process.env.DATABASE_URL;
   if (!url) {
-    throw new Error(
-      "Falta la variable de entorno DATABASE_URL. Revisá el README, paso 4.",
-    );
+    throw new Error("Falta la variable de entorno DATABASE_URL. Revisá el README, paso 4.");
   }
   globalThis.__sql = postgres(url, {
     prepare: false,
@@ -91,6 +89,8 @@ async function migrar(): Promise<void> {
               where table_schema = 'public' and table_name = 'users' and column_name = 'cuenta_id')
       and exists (select 1 from information_schema.columns
               where table_schema = 'public' and table_name = 'events' and column_name = 'sin_respuestas')
+      and exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'events' and column_name = 'hora_boliche')
       as listo
   `;
   if (listo) return;
@@ -216,6 +216,16 @@ async function migrar(): Promise<void> {
 
     // 7. Juntadas de antes de la app: las respuestas (voy / no voy) no cuentan para los puntos
     await tx`alter table events add column if not exists sin_respuestas boolean not null default false`;
+
+    // 8. Salidas: previa en lo de alguien (anfitrión) + boliche, con organizador
+    await tx`alter type tipo_evento add value if not exists 'salida'`;
+    await tx`alter table events add column if not exists organizador_id uuid references users(id)`;
+    await tx`alter table events add column if not exists hora_boliche timestamptz`;
+    // El anfitrión ahora puede ser el de la casa o el de la previa (con ::text, porque el valor nuevo
+    // del tipo todavía no se puede usar en esta misma transacción)
+    await tx`alter table events drop constraint if exists anfitrion_solo_en_casa`;
+    await tx`alter table events drop constraint if exists anfitrion_en_casa_o_previa`;
+    await tx`alter table events add constraint anfitrion_en_casa_o_previa check (tipo::text in ('casa', 'salida') or anfitrion_id is null)`;
 
     for (const tabla of ["gastos", "gasto_partes", "pagos"]) {
       await tx.unsafe(`alter table ${tabla} enable row level security`);

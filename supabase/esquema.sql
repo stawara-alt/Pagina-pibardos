@@ -5,7 +5,7 @@
 -- =====================================================================
 
 create type rol_usuario    as enum ('admin', 'normal');
-create type tipo_evento    as enum ('casa', 'cena', 'especial');
+create type tipo_evento    as enum ('casa', 'cena', 'especial', 'salida');
 create type estado_evento  as enum ('programado', 'en_curso', 'pinchado', 'cancelado');
 create type respuesta_rsvp as enum ('voy', 'no_voy', 'tal_vez');
 -- De dónde salió un horario de llegada o salida:
@@ -83,11 +83,13 @@ create table events (
   estado          estado_evento not null default 'programado',
   es_retroactivo  boolean not null default false,
   sin_respuestas  boolean not null default false,  -- de antes de la app: las respuestas no cuentan para los puntos
+  organizador_id  uuid references users(id),        -- salidas: quién la organiza (si no, el que la creó)
+  hora_boliche    timestamptz,                       -- salidas con previa: a qué hora van al boliche
   notas           text,
   creado_at       timestamptz not null default now(),
   actualizado_at  timestamptz not null default now(),
   constraint casa_tiene_anfitrion check (tipo <> 'casa' or anfitrion_id is not null),
-  constraint anfitrion_solo_en_casa check (tipo = 'casa' or anfitrion_id is null),
+  constraint anfitrion_en_casa_o_previa check (tipo::text in ('casa', 'salida') or anfitrion_id is null),
   constraint fin_despues_de_inicio check (fecha_fin is null or fecha_fin >= hora_citada),
   constraint pinche_despues_de_inicio check (hora_pinche is null or hora_pinche >= hora_citada)
 );

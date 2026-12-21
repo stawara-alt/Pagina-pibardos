@@ -1,5 +1,6 @@
 // Cómo fue una juntada: duración, línea de tiempo de llegadas y salidas, y quién faltó.
 
+import { horaDeReferencia } from "@/lib/asistencia";
 import { Avatar } from "./Avatar";
 import { Hoja } from "./ui";
 import type { Asistencia, EventoDetalle } from "@/lib/datos/eventos";
@@ -21,7 +22,10 @@ export function LineaDeTiempo({
   const anfitrion = evento.anfitrion_id ? usuarios.get(evento.anfitrion_id) : undefined;
   const fueron = new Set([...asistio.keys(), ...(evento.anfitrion_id ? [evento.anfitrion_id] : [])]);
   const invitados = evento.invitaciones.map((i) => i.user_id);
-  const faltaron = invitados.filter((id) => !fueron.has(id)).map((id) => usuarios.get(id)).filter((u): u is Usuario => !!u);
+  const faltaron = invitados
+    .filter((id) => !fueron.has(id))
+    .map((id) => usuarios.get(id))
+    .filter((u): u is Usuario => !!u);
   const rsvp = new Map(evento.invitaciones.map((i) => [i.user_id, i.rsvp]));
   const pinche = evento.hora_pinche;
 
@@ -29,7 +33,17 @@ export function LineaDeTiempo({
   const filas: Fila[] = [];
   if (evento.usa_qr) {
     if (anfitrion) {
-      filas.push({ u: anfitrion, desde: evento.hora_citada, hasta: pinche, tarde: null, anfitrion: true, editado: false });
+      // En una salida, el de la previa también se va del boliche: su barra termina cuando se fue
+      const suya = evento.tipo === "salida" ? asistio.get(anfitrion.id) : undefined;
+      const hasta = suya?.salida ?? pinche;
+      filas.push({
+        u: anfitrion,
+        desde: evento.hora_citada,
+        hasta,
+        tarde: null,
+        anfitrion: true,
+        editado: !!suya?.editado_manual,
+      });
     }
     for (const a of evento.asistencias) {
       const u = usuarios.get(a.user_id);
@@ -39,7 +53,7 @@ export function LineaDeTiempo({
         u,
         desde: a.llegada,
         hasta: salida,
-        tarde: Math.max(0, minutosEntre(evento.hora_citada, a.llegada)),
+        tarde: Math.max(0, minutosEntre(horaDeReferencia(evento, a.llegada), a.llegada)),
         anfitrion: false,
         editado: a.editado_manual,
       });
@@ -116,7 +130,11 @@ export function LineaDeTiempo({
                       {f.editado && <span title="Horario corregido a mano"> ✏️</span>}
                     </span>
                     <span className="block text-[0.7rem] text-apagado tabular-nums">
-                      {f.anfitrion ? "pone casa" : `${hora(f.desde)}${f.hasta ? `–${hora(f.hasta)}` : ""}`}
+                      {f.anfitrion
+                        ? evento.tipo === "salida"
+                          ? `previa${f.hasta ? `, se fue ${hora(f.hasta)}` : ""}`
+                          : "pone casa"
+                        : `${hora(f.desde)}${f.hasta ? `–${hora(f.hasta)}` : ""}`}
                       {tarde && <strong className="text-texto"> +{f.tarde}′</strong>}
                     </span>
                   </span>
@@ -131,7 +149,9 @@ export function LineaDeTiempo({
             })}
           </ul>
           <p className="mt-2 ml-[5.5rem] text-[0.7rem] text-apagado">
-            Las dos líneas oscuras: hora citada ({hora(evento.hora_citada)}){pinche ? ` y pinche (${hora(pinche)})` : ""}.
+            {evento.tipo === "salida"
+              ? `Las dos líneas oscuras: la previa (${hora(evento.hora_citada)})${pinche ? ` y cuando se fue el último (${hora(pinche)})` : ""}.`
+              : `Las dos líneas oscuras: hora citada (${hora(evento.hora_citada)})${pinche ? ` y pinche (${hora(pinche)})` : ""}.`}
           </p>
         </Hoja>
       )}

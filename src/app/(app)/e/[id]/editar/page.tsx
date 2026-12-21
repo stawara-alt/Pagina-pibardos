@@ -38,6 +38,10 @@ async function Contenido({ params }: Props) {
           id: evento.id,
           tipo: evento.tipo,
           anfitrion_id: evento.anfitrion_id,
+          organizador_id: evento.organizador_id ?? evento.creado_por,
+          // Una salida sin anfitrión no tenía previa
+          hay_previa: evento.tipo === "salida" ? !!evento.anfitrion_id : true,
+          hora_boliche: evento.hora_boliche ? inputHora(evento.hora_boliche) : null,
           subtipo: evento.subtipo,
           titulo: evento.titulo,
           lugar: evento.lugar,

@@ -7,7 +7,8 @@ import type { CambioRsvp, Evento, Invitacion, Respuesta, TipoEvento } from "../t
 
 const columnas = () => sql`
   e.id, e.tipo, e.subtipo, e.titulo, e.lugar, e.hora_citada, e.fecha_fin, e.anfitrion_id,
-  e.creado_por, e.usa_qr, e.qr_abierto_por, e.hora_pinche, e.estado, e.es_retroactivo, e.sin_respuestas, e.notas
+  e.creado_por, e.usa_qr, e.qr_abierto_por, e.hora_pinche, e.estado, e.es_retroactivo, e.sin_respuestas,
+  e.organizador_id, e.hora_boliche, e.notas
 `;
 
 // Un evento sigue "vigente" hasta 12 h después de la hora citada (o hasta su fecha de fin).
@@ -145,11 +146,22 @@ export type DatosEvento = {
   notas: string | null;
   invitados: string[];
   cumpleaneros: string[];
+  /** Salidas */
+  organizador_id?: string | null;
+  hora_boliche?: Date | null;
 };
 
 export async function registrarAuditoria(
   tx: ISql,
-  a: { actor_id: string; accion: string; event_id?: string | null; user_id?: string | null; campo?: string | null; antes?: string | null; despues?: string | null },
+  a: {
+    actor_id: string;
+    accion: string;
+    event_id?: string | null;
+    user_id?: string | null;
+    campo?: string | null;
+    antes?: string | null;
+    despues?: string | null;
+  },
 ) {
   await tx`
     insert into audit_log (actor_id, accion, event_id, user_id, campo, antes, despues)
@@ -169,10 +181,10 @@ export async function crearEvento(
   return sql.begin(async (tx) => {
     const [{ id }] = await tx<{ id: string }[]>`
       insert into events (grupo_id, tipo, subtipo, titulo, lugar, hora_citada, fecha_fin, anfitrion_id,
-                          creado_por, usa_qr, qr_secret, notas, es_retroactivo)
+                          creado_por, usa_qr, qr_secret, notas, es_retroactivo, organizador_id, hora_boliche)
       values (${grupoId}, ${datos.tipo}, ${datos.subtipo}, ${datos.titulo}, ${datos.lugar}, ${datos.hora_citada},
               ${datos.fecha_fin}, ${datos.anfitrion_id}, ${creadoPor}, ${retro ? false : datos.usa_qr}, ${secreto},
-              ${datos.notas}, ${retro})
+              ${datos.notas}, ${retro}, ${datos.organizador_id ?? null}, ${datos.hora_boliche ?? null})
       returning id
     `;
     if (datos.invitados.length) {
@@ -206,7 +218,8 @@ export async function actualizarEvento(id: string, datos: DatosEvento, actor: st
       update events set
         tipo = ${datos.tipo}, subtipo = ${datos.subtipo}, titulo = ${datos.titulo}, lugar = ${datos.lugar},
         hora_citada = ${datos.hora_citada}, fecha_fin = ${datos.fecha_fin}, anfitrion_id = ${datos.anfitrion_id},
-        usa_qr = ${datos.usa_qr}, notas = ${datos.notas}, actualizado_at = now()
+        usa_qr = ${datos.usa_qr}, notas = ${datos.notas}, organizador_id = ${datos.organizador_id ?? null},
+        hora_boliche = ${datos.hora_boliche ?? null}, actualizado_at = now()
       where id = ${id}
     `;
     // Invitados: se agregan los nuevos (sin respuesta) y se sacan los que ya no están.
@@ -284,7 +297,8 @@ export async function responder(eventoId: string, userId: string, respuesta: Res
 /** Borra del todo una juntada cancelada (respuestas, asistencias, cumples). Los gastos quedan, sin juntada. */
 export async function borrarEventoCancelado(id: string, grupoId: string, actor: string, descripcion: string): Promise<boolean> {
   return sql.begin(async (tx) => {
-    const borrados = await tx`delete from events where id = ${id} and grupo_id = ${grupoId} and estado = 'cancelado' returning id`;
+    const borrados =
+      await tx`delete from events where id = ${id} and grupo_id = ${grupoId} and estado = 'cancelado' returning id`;
     if (borrados.length === 0) return false;
     await registrarAuditoria(tx, { actor_id: actor, accion: "borrar_evento", campo: "evento", antes: descripcion });
     return true;

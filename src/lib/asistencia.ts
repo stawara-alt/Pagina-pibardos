@@ -8,10 +8,25 @@ type Quien = Pick<Usuario, "id" | "rol">;
 
 /** Mensaje después de escanear: "Puntual 👏", "Llegaste 23 min tarde 😅"… */
 export function mensajeLlegada(tardanzaMin: number, toleranciaMin: number): { titulo: string; detalle: string } {
-  if (tardanzaMin <= 0) return { titulo: "Puntual 👏", detalle: "Llegaste antes de la hora citada." };
-  if (tardanzaMin <= toleranciaMin) return { titulo: "Puntual 👏", detalle: `Llegaste ${tardanzaMin} min después, dentro de la tolerancia.` };
-  if (tardanzaMin < 60) return { titulo: `Llegaste ${tardanzaMin} min tarde 😅`, detalle: "La próxima, un poco antes." };
-  return { titulo: `Llegaste ${duracion(tardanzaMin)} tarde 🙃`, detalle: "Por lo menos viniste." };
+  if (tardanzaMin <= 0)
+    return {
+      titulo: "Puntual 👏",
+      detalle: "Llegaste antes de la hora citada.",
+    };
+  if (tardanzaMin <= toleranciaMin)
+    return {
+      titulo: "Puntual 👏",
+      detalle: `Llegaste ${tardanzaMin} min después, dentro de la tolerancia.`,
+    };
+  if (tardanzaMin < 60)
+    return {
+      titulo: `Llegaste ${tardanzaMin} min tarde 😅`,
+      detalle: "La próxima, un poco antes.",
+    };
+  return {
+    titulo: `Llegaste ${duracion(tardanzaMin)} tarde 🙃`,
+    detalle: "Por lo menos viniste.",
+  };
 }
 
 /**
@@ -30,9 +45,22 @@ export function horaEnJuntada(hhmm: string, horaCitada: Date): Date {
  * podría marcarse la llegada sin estar). Si no hay anfitrión (cenas, salidas,
  * especiales), el que la organizó.
  */
-export function puedeMostrarQR(e: Pick<Evento, "creado_por" | "anfitrion_id" | "usa_qr">, u: Pick<Quien, "id">): boolean {
+export function puedeMostrarQR(
+  e: Pick<Evento, "creado_por" | "anfitrion_id" | "usa_qr"> & {
+    organizador_id?: string | null;
+  },
+  u: Pick<Quien, "id">,
+): boolean {
   if (!e.usa_qr) return false;
-  return e.anfitrion_id ? e.anfitrion_id === u.id : e.creado_por === u.id;
+  return e.anfitrion_id ? e.anfitrion_id === u.id : (e.organizador_id ?? e.creado_por) === u.id;
+}
+
+/**
+ * Contra qué hora se mide la llegada. En una salida con previa, el que llega
+ * después de la hora del boliche fue directo al boliche: se mide contra esa hora.
+ */
+export function horaDeReferencia(e: { hora_citada: Date; hora_boliche?: Date | null }, llegada: Date): Date {
+  return e.hora_boliche && llegada.getTime() >= e.hora_boliche.getTime() ? e.hora_boliche : e.hora_citada;
 }
 
 /**

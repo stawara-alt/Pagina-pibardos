@@ -62,7 +62,9 @@ describe("tardanza", () => {
 describe("salidas", () => {
   it("salida automática al pinchar = apagó la luz", () => {
     const e = juntada({
-      asistencias: [{ user_id: "facu", llegada: h("2026-12-11", "21:40"), salida: h("2026-12-12", "03:10"), salida_automatica: true }],
+      asistencias: [
+        { user_id: "facu", llegada: h("2026-12-11", "21:40"), salida: h("2026-12-12", "03:10"), salida_automatica: true },
+      ],
     });
     const p = de(participaciones(e, config), "facu");
     expect(p.seFueAntes).toBe(false);
@@ -72,7 +74,9 @@ describe("salidas", () => {
 
   it("se fue 1 h 10 min antes del pinche, cruzando la medianoche", () => {
     const e = juntada({
-      asistencias: [{ user_id: "tincho", llegada: h("2026-12-11", "21:45"), salida: h("2026-12-12", "02:00"), salida_automatica: false }],
+      asistencias: [
+        { user_id: "tincho", llegada: h("2026-12-11", "21:45"), salida: h("2026-12-12", "02:00"), salida_automatica: false },
+      ],
     });
     const p = de(participaciones(e, config), "tincho");
     expect(p.minutosAntesDelPinche).toBe(70);
@@ -82,7 +86,9 @@ describe("salidas", () => {
 
   it("irse dentro del umbral no cuenta como irse antes", () => {
     const e = juntada({
-      asistencias: [{ user_id: "lu", llegada: h("2026-12-11", "22:00"), salida: h("2026-12-12", "03:00"), salida_automatica: false }],
+      asistencias: [
+        { user_id: "lu", llegada: h("2026-12-11", "22:00"), salida: h("2026-12-12", "03:00"), salida_automatica: false },
+      ],
     });
     expect(de(participaciones(e, config), "lu").seFueAntes).toBe(false);
   });
@@ -162,7 +168,13 @@ describe("juntada de antes de la app (las respuestas no cuentan)", () => {
 
   it("nadie queda como plantón, sorpresa, sin responder ni bajada", () => {
     for (const p of ps) {
-      expect(p, p.userId).toMatchObject({ planton: false, sorpresa: false, sinResponder: false, cumplio: false, bajadaUltimoMomento: false });
+      expect(p, p.userId).toMatchObject({
+        planton: false,
+        sorpresa: false,
+        sinResponder: false,
+        cumplio: false,
+        bajadaUltimoMomento: false,
+      });
     }
   });
 
@@ -194,5 +206,78 @@ describe("categoriaEvento", () => {
     expect(categoriaEvento({ tipo: "especial", subtipo: "finde largo" })).toBe("viaje");
     expect(categoriaEvento({ tipo: "especial", subtipo: "recital" })).toBeNull();
     expect(categoriaEvento({ tipo: "casa", cumpleaneros: [] })).toBeNull();
+  });
+});
+
+describe("salidas: previa y boliche", () => {
+  // Previa en lo de Juan a las 23:00, boliche a la 01:30. La armó Lu (aunque la cargó Juan). Terminó 05:40.
+  function salida(extra: Partial<EventoCalculo> = {}): EventoCalculo {
+    return juntada({
+      tipo: "salida",
+      hora_citada: h("2026-12-11", "23:00"),
+      hora_boliche: h("2026-12-12", "01:30"),
+      hora_pinche: h("2026-12-12", "05:40"),
+      anfitrion_id: "juan",
+      creado_por: "juan",
+      organizador_id: "lu",
+      asistencias: [
+        { user_id: "juan", llegada: h("2026-12-11", "23:00"), salida: h("2026-12-12", "04:00"), salida_automatica: false },
+        { user_id: "lu", llegada: h("2026-12-11", "23:05"), salida: h("2026-12-12", "05:40"), salida_automatica: false },
+        { user_id: "tomi", llegada: h("2026-12-11", "23:40"), salida: h("2026-12-12", "05:40"), salida_automatica: false },
+        { user_id: "sofi", llegada: h("2026-12-12", "01:45"), salida: h("2026-12-12", "05:30"), salida_automatica: false },
+        { user_id: "nico", llegada: h("2026-12-12", "01:35"), salida: h("2026-12-12", "05:40"), salida_automatica: false },
+      ],
+      ...extra,
+    });
+  }
+
+  it("el que llega a la previa se mide contra la hora de la previa", () => {
+    const p = de(participaciones(salida(), config), "tomi");
+    expect(p.tardanzaMin).toBe(40);
+    expect(p.llegoTarde).toBe(true);
+  });
+
+  it("el que va directo al boliche se mide contra la hora del boliche", () => {
+    const ps = participaciones(salida(), config);
+    expect(de(ps, "sofi").tardanzaMin).toBe(15);
+    expect(de(ps, "sofi").llegoTarde).toBe(true);
+    expect(de(ps, "nico").tardanzaMin).toBe(5);
+    expect(de(ps, "nico").llegoTarde).toBe(false);
+  });
+
+  it("sin hora de boliche, todos contra la hora de la previa", () => {
+    const p = de(participaciones(salida({ hora_boliche: null }), config), "nico");
+    expect(p.tardanzaMin).toBe(155);
+  });
+
+  it("el de la previa pone casa: no llega tarde ni puntual, pero su salida cuenta", () => {
+    const p = de(participaciones(salida(), config), "juan");
+    expect(p.esAnfitrion).toBe(true);
+    expect(p.tardanzaMin).toBeNull();
+    expect(p.llegoTarde).toBeNull();
+    expect(p.seFueAntes).toBe(true); // se fue 04:00, terminó 05:40
+    expect(p.apagoLaLuz).toBe(false);
+    expect(p.minutosEnJuntada).toBe(300); // 23:00 → 04:00
+  });
+
+  it("el último en irse apaga la luz", () => {
+    const ps = participaciones(salida(), config);
+    expect(de(ps, "lu").apagoLaLuz).toBe(true);
+    expect(de(ps, "sofi").apagoLaLuz).toBe(true); // 10 min antes, dentro del umbral
+  });
+
+  it("suma como organizador el elegido, no el que la cargó", () => {
+    const ps = participaciones(salida(), config);
+    expect(de(ps, "lu").organizo).toBe(true);
+    expect(de(ps, "juan").organizo).toBe(false);
+  });
+
+  it("si el organizador no fue, no suma", () => {
+    const e = salida();
+    const ps = participaciones(
+      { ...e, invitaciones: [{ user_id: "lu", rsvp: "voy" }], asistencias: e.asistencias.filter((a) => a.user_id !== "lu") },
+      config,
+    );
+    expect(de(ps, "lu").organizo).toBe(false);
   });
 });

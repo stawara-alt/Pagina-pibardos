@@ -14,7 +14,18 @@ export type PersonaEnVivo = PersonaAvatar & {
 };
 
 /** Quién está ahora en la juntada. Cualquiera puede marcar que alguien se fue. */
-export function EnVivo({ eventoId, yoId, personas }: { eventoId: string; yoId: string; personas: PersonaEnVivo[] }) {
+export function EnVivo({
+  eventoId,
+  yoId,
+  personas,
+  salida = false,
+}: {
+  eventoId: string;
+  yoId: string;
+  personas: PersonaEnVivo[];
+  /** En una salida, el de la previa también se va (y termina cuando se va el último). */
+  salida?: boolean;
+}) {
   const [confirmando, setConfirmando] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendiente, startTransition] = useTransition();
@@ -41,9 +52,11 @@ export function EnVivo({ eventoId, yoId, personas }: { eventoId: string; yoId: s
               <Avatar persona={p} />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-bold">{nombreCorto(p)}</p>
-                <p className="text-xs text-apagado">{p.anfitrion ? "pone casa" : `llegó ${p.llegada}`}</p>
+                <p className="text-xs text-apagado">
+                  {p.anfitrion ? (salida ? "hizo la previa" : "pone casa") : `llegó ${p.llegada}`}
+                </p>
               </div>
-              {!p.anfitrion &&
+              {(!p.anfitrion || salida) &&
                 (confirmando === p.id ? (
                   <span className="flex gap-1.5">
                     <button
@@ -54,7 +67,11 @@ export function EnVivo({ eventoId, yoId, personas }: { eventoId: string; yoId: s
                     >
                       Sí, se fue
                     </button>
-                    <button type="button" onClick={() => setConfirmando(null)} className="min-h-10 px-2 text-sm font-semibold text-apagado">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmando(null)}
+                      className="min-h-10 px-2 text-sm font-semibold text-apagado"
+                    >
                       No
                     </button>
                   </span>
@@ -76,6 +93,7 @@ export function EnVivo({ eventoId, yoId, personas }: { eventoId: string; yoId: s
           {error}
         </p>
       )}
+      {salida && estan.length > 0 && <p className="mt-2 text-xs text-apagado">La salida termina sola cuando se va el último.</p>}
 
       {seFueron.length > 0 && (
         <>

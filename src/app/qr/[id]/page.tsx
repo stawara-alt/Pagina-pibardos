@@ -17,7 +17,13 @@ type Props = { params: Promise<{ id: string }> };
 export default function PaginaQR({ params }: Props) {
   return (
     <main className="min-h-dvh bg-white">
-      <Suspense fallback={<div className="p-6"><Cargando lineas={1} /></div>}>
+      <Suspense
+        fallback={
+          <div className="p-6">
+            <Cargando lineas={1} />
+          </div>
+        }
+      >
         <Contenido params={params} />
       </Suspense>
     </main>
@@ -27,7 +33,10 @@ export default function PaginaQR({ params }: Props) {
 async function Contenido({ params }: Props) {
   const yo = await requerirUsuario();
   const { id } = await params;
-  const [evento, usuarios] = await Promise.all([obtenerEvento(id, yo.grupo_id), listarUsuarios(yo.grupo_id, { incluirInactivos: true })]);
+  const [evento, usuarios] = await Promise.all([
+    obtenerEvento(id, yo.grupo_id),
+    listarUsuarios(yo.grupo_id, { incluirInactivos: true }),
+  ]);
   if (!evento) notFound();
   if (!puedeMostrarQR(evento, yo)) redirect(`/e/${id}`);
   const mapa = mapaUsuarios(usuarios);
@@ -45,6 +54,7 @@ async function Contenido({ params }: Props) {
       puedoPinchar={puedePinchar({ ...evento, qr_abierto_por: evento.qr_abierto_por ?? yo.id }, yo)}
       personas={personas}
       cerrado={evento.estado === "pinchado" || evento.estado === "cancelado"}
+      salida={evento.tipo === "salida"}
     />
   );
 }

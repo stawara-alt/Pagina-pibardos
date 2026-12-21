@@ -25,6 +25,7 @@ export function ModoQR({
   puedoPinchar,
   personas,
   cerrado,
+  salida = false,
 }: {
   eventoId: string;
   titulo: string;
@@ -34,6 +35,7 @@ export function ModoQR({
   puedoPinchar: boolean;
   personas: Record<string, PersonaAvatar & { id: string }>;
   cerrado: boolean;
+  salida?: boolean;
 }) {
   const router = useRouter();
   const [datos, setDatos] = useState<EstadoQR | null>(null);
@@ -53,7 +55,9 @@ export function ModoQR({
     let lock: { release: () => Promise<void> } | null = null;
     const pedir = async () => {
       try {
-        const wl = (navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } }).wakeLock;
+        const wl = (
+          navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } }
+        ).wakeLock;
         lock = (await wl?.request("screen")) ?? null;
       } catch {}
     };
@@ -99,7 +103,12 @@ export function ModoQR({
 
   useEffect(() => {
     if (!datos?.url) return;
-    QRCode.toString(datos.url, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#000000", light: "#ffffff" } })
+    QRCode.toString(datos.url, {
+      type: "svg",
+      margin: 1,
+      errorCorrectionLevel: "M",
+      color: { dark: "#000000", light: "#ffffff" },
+    })
       .then(setSvg)
       .catch(() => setError("No se pudo dibujar el QR."));
   }, [datos?.url]);
@@ -110,7 +119,7 @@ export function ModoQR({
   if (cerrado || datos?.estado === "pinchado") {
     return (
       <div className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center px-6 text-center">
-        <p className="font-display text-5xl font-extrabold">Pinchó 🌙</p>
+        <p className="font-display text-5xl font-extrabold">{salida ? "Terminó 🪩" : "Pinchó 🌙"}</p>
         <p className="mt-2 text-apagado">{titulo} ya está cerrada.</p>
         <Link href={`/e/${eventoId}`} className="mt-6 font-bold text-tinta">
           Ver cómo fue
@@ -133,7 +142,12 @@ export function ModoQR({
 
       <div className="mx-auto mt-4 aspect-square w-full max-w-[min(86vw,56dvh)]">
         {svg ? (
-          <div className="size-full [&>svg]:size-full" role="img" aria-label="Código QR para marcar la llegada" dangerouslySetInnerHTML={{ __html: svg }} />
+          <div
+            className="size-full [&>svg]:size-full"
+            role="img"
+            aria-label="Código QR para marcar la llegada"
+            dangerouslySetInnerHTML={{ __html: svg }}
+          />
         ) : (
           <div className="size-full animate-pulse rounded-xl bg-papel" />
         )}
@@ -169,7 +183,9 @@ export function ModoQR({
       </section>
 
       {mensaje && (
-        <p className={`mt-4 rounded-xl px-4 py-3 text-center font-bold ${mensaje.tipo === "error" ? "bg-novoy-50 text-novoy" : "bg-voy-50 text-voy"}`}>
+        <p
+          className={`mt-4 rounded-xl px-4 py-3 text-center font-bold ${mensaje.tipo === "error" ? "bg-novoy-50 text-novoy" : "bg-voy-50 text-voy"}`}
+        >
           {mensaje.titulo}
         </p>
       )}
@@ -185,7 +201,7 @@ export function ModoQR({
             Llegué
           </button>
         )}
-        {puedoPinchar && <PanelPinche eventoId={eventoId} onListo={() => router.push(`/e/${eventoId}`)} />}
+        {puedoPinchar && <PanelPinche eventoId={eventoId} salida={salida} onListo={() => router.push(`/e/${eventoId}`)} />}
       </div>
     </div>
   );

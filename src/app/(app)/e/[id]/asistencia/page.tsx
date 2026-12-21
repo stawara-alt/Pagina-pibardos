@@ -42,7 +42,10 @@ function textoCambio(valor: string | null): string {
 async function Contenido({ params }: Props) {
   const yo = await requerirUsuario();
   const { id } = await params;
-  const [evento, usuarios] = await Promise.all([obtenerEvento(id, yo.grupo_id), listarUsuarios(yo.grupo_id, { incluirInactivos: true })]);
+  const [evento, usuarios] = await Promise.all([
+    obtenerEvento(id, yo.grupo_id),
+    listarUsuarios(yo.grupo_id, { incluirInactivos: true }),
+  ]);
   if (!evento) notFound();
   if (!puedeCorregir(evento, yo)) redirect(`/e/${id}`);
   if (evento.estado === "cancelado") redirect(`/e/${id}`);
@@ -67,11 +70,7 @@ async function Contenido({ params }: Props) {
     .map((uid) => mapa.get(uid))
     .filter((u): u is Usuario => !!u)
     .sort((a, b) =>
-      a.id === evento.anfitrion_id
-        ? -1
-        : b.id === evento.anfitrion_id
-          ? 1
-          : nombreCorto(a).localeCompare(nombreCorto(b)),
+      a.id === evento.anfitrion_id ? -1 : b.id === evento.anfitrion_id ? 1 : nombreCorto(a).localeCompare(nombreCorto(b)),
     );
 
   // Personas activas que no figuran en el evento (por ejemplo, alguien que se sumó al grupo después)
@@ -80,6 +79,7 @@ async function Contenido({ params }: Props) {
     .filter((u) => u.activo && !enLista.has(u.id))
     .sort((a, b) => nombreCorto(a).localeCompare(nombreCorto(b)));
 
+  const salida = evento.tipo === "salida";
   const fila = (u: Usuario, invitado: boolean) => {
     const a = asistencia.get(u.id);
     const esAnfitrion = u.id === evento.anfitrion_id;
@@ -101,10 +101,11 @@ async function Contenido({ params }: Props) {
             {nombreCorto(u)}
             {a?.editado_manual && <span title="Corregido a mano"> ✏️</span>}
           </span>
-          {esAnfitrion && <span className="text-sm text-apagado">pone casa</span>}
+          {esAnfitrion && <span className="text-sm text-apagado">{salida ? "hizo la previa" : "pone casa"}</span>}
         </label>
-        {conHorarios && !esAnfitrion && (
+        {conHorarios && (!esAnfitrion || salida) && (
           <Horarios
+            soloSalida={esAnfitrion}
             plegado={evento.es_retroactivo && !a?.llegada && !a?.salida}
             uid={u.id}
             llegada={a?.llegada ? hora(a.llegada) : ""}
@@ -196,7 +197,10 @@ async function Contenido({ params }: Props) {
                   texto = `deshizo la salida de ${sobre ? nombreCorto(sobre) : "alguien"}`;
                   break;
                 case "pinchar":
-                  texto = `marcó que pinchó a las ${textoCambio(c.despues)}`;
+                  texto =
+                    c.campo === "ultimo_se_fue"
+                      ? `marcó la salida del último: terminó a las ${textoCambio(c.despues)}`
+                      : `marcó que pinchó a las ${textoCambio(c.despues)}`;
                   break;
                 case "cerrar_evento":
                   texto = "cerró la juntada";
@@ -227,18 +231,25 @@ function Horarios({
   uid,
   llegada,
   salida,
+  soloSalida = false,
 }: {
   plegado: boolean;
   uid: string;
   llegada: string;
   salida: string;
+  /** El de la previa de una salida: no llega (está en su casa), pero sí se va */
+  soloSalida?: boolean;
 }) {
   const campos = (
     <div className="mt-2 grid grid-cols-2 gap-2 pl-8">
-      <label className="text-xs text-apagado">
-        Llegó
-        <input type="time" name={`llegada_${uid}`} defaultValue={llegada} className="campo mt-0.5" />
-      </label>
+      {soloSalida ? (
+        <p className="self-end pb-3 text-xs text-apagado">Hizo la previa</p>
+      ) : (
+        <label className="text-xs text-apagado">
+          Llegó
+          <input type="time" name={`llegada_${uid}`} defaultValue={llegada} className="campo mt-0.5" />
+        </label>
+      )}
       <label className="text-xs text-apagado">
         Se fue
         <input type="time" name={`salida_${uid}`} defaultValue={salida} className="campo mt-0.5" />
@@ -248,9 +259,7 @@ function Horarios({
   if (!plegado) return campos;
   return (
     <details className="mt-1 pl-8">
-      <summary className="min-h-8 cursor-pointer text-xs font-semibold text-tinta">
-        Agregar horarios aproximados
-      </summary>
+      <summary className="min-h-8 cursor-pointer text-xs font-semibold text-tinta">Agregar horarios aproximados</summary>
       <div className="-ml-8">{campos}</div>
     </details>
   );

@@ -10,6 +10,11 @@ describe("puedeGestionarEvento", () => {
     expect(puedeGestionarEvento(evento, { id: "otro", rol: "admin" })).toBe(true);
     expect(puedeGestionarEvento(evento, { id: "otro", rol: "normal" })).toBe(false);
   });
+  it("en una salida, también el organizador", () => {
+    const salida = { ...evento, organizador_id: "orga" };
+    expect(puedeGestionarEvento(salida, { id: "orga", rol: "normal" })).toBe(true);
+    expect(puedeGestionarEvento(salida, { id: "otro", rol: "normal" })).toBe(false);
+  });
 });
 
 describe("puedeResponder", () => {

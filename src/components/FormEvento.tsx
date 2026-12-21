@@ -10,6 +10,10 @@ export type ValoresEvento = {
   id?: string;
   tipo: TipoEvento;
   anfitrion_id: string | null;
+  /** Salidas: quién organiza, si hay previa y a qué hora van al boliche ("HH:MM") */
+  organizador_id: string | null;
+  hay_previa: boolean;
+  hora_boliche: string | null;
   subtipo: string | null;
   titulo: string | null;
   lugar: string | null;
@@ -22,13 +26,29 @@ export type ValoresEvento = {
   cumpleaneros: string[];
 };
 
-const TIPOS: { valor: TipoEvento; texto: string; emoji: string; ayuda: string }[] = [
+const TIPOS: {
+  valor: TipoEvento;
+  texto: string;
+  emoji: string;
+  ayuda: string;
+}[] = [
   { valor: "casa", texto: "En casa", emoji: "🏠", ayuda: "Alguien pone casa" },
-  { valor: "cena", texto: "Cena afuera", emoji: "🍽️", ayuda: "Resto, bar o donde sea" },
-  { valor: "especial", texto: "Especial", emoji: "🎉", ayuda: "Viaje, recital, partido…" },
+  {
+    valor: "cena",
+    texto: "Cena afuera",
+    emoji: "🍽️",
+    ayuda: "Resto, bar o donde sea",
+  },
+  { valor: "salida", texto: "Salida", emoji: "🪩", ayuda: "Previa y boliche" },
+  {
+    valor: "especial",
+    texto: "Especial",
+    emoji: "🎉",
+    ayuda: "Viaje, recital, partido…",
+  },
 ];
 
-const SUBTIPOS = ["salida", "viaje", "escapada", "recital", "partido", "otro"];
+const SUBTIPOS = ["viaje", "escapada", "recital", "partido", "otro"];
 
 function ChipsPersonas({ nombre, personas, marcadas }: { nombre: string; personas: Usuario[]; marcadas: string[] }) {
   return (
@@ -60,9 +80,14 @@ export function FormEvento({
   const prefijo = useId();
   const id = (n: string) => `${prefijo}-${n}`;
   const [tipo, setTipo] = useState<TipoEvento>(valores.tipo);
+  const [hayPrevia, setHayPrevia] = useState(valores.hay_previa);
+  const salida = tipo === "salida";
+  const conPrevia = salida && hayPrevia;
   const [fecha, setFecha] = useState(valores.fecha);
   // "AAAA-MM-DD" de hoy en Buenos Aires
-  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
+  const hoy = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Buenos_Aires",
+  }).format(new Date());
   const yaPaso = !valores.id && fecha < hoy;
 
   return (
@@ -78,7 +103,7 @@ export function FormEvento({
 
       <fieldset>
         <legend className="mb-2 text-sm font-bold">¿Qué es?</legend>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {TIPOS.map((t) => (
             <label
               key={t.valor}
@@ -105,7 +130,13 @@ export function FormEvento({
       {tipo === "casa" && (
         <div>
           <Etiqueta htmlFor={id("anfitrion_id")}>¿Quién pone casa?</Etiqueta>
-          <select id={id("anfitrion_id")} name="anfitrion_id" defaultValue={valores.anfitrion_id ?? ""} className="campo" required>
+          <select
+            id={id("anfitrion_id")}
+            name="anfitrion_id"
+            defaultValue={valores.anfitrion_id ?? ""}
+            className="campo"
+            required
+          >
             {personas.map((p) => (
               <option key={p.id} value={p.id}>
                 {nombreCorto(p)}
@@ -113,6 +144,65 @@ export function FormEvento({
             ))}
           </select>
         </div>
+      )}
+
+      {salida && (
+        <>
+          <div>
+            <Etiqueta htmlFor={id("organizador_id")} ayuda="El que arma la salida. Si va, suma puntos de organizador.">
+              ¿Quién organiza?
+            </Etiqueta>
+            <select
+              id={id("organizador_id")}
+              name="organizador_id"
+              defaultValue={valores.organizador_id ?? ""}
+              className="campo"
+              required
+            >
+              {personas.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {nombreCorto(p)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="rounded-2xl border border-linea bg-hoja p-3">
+            <label className="flex cursor-pointer items-center gap-3">
+              <input
+                type="checkbox"
+                name="hay_previa"
+                checked={hayPrevia}
+                onChange={(e) => setHayPrevia(e.target.checked)}
+                className="size-5 accent-tinta"
+              />
+              <span className="font-bold">Hay previa en lo de alguien</span>
+            </label>
+            {hayPrevia && (
+              <div className="mt-3">
+                <Etiqueta
+                  htmlFor={id("anfitrion_id")}
+                  ayuda="El que pone casa para la previa: suma como anfitrión y muestra el QR."
+                >
+                  ¿En lo de quién?
+                </Etiqueta>
+                <select
+                  id={id("anfitrion_id")}
+                  name="anfitrion_id"
+                  defaultValue={valores.anfitrion_id ?? ""}
+                  className="campo"
+                  required
+                >
+                  {personas.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {nombreCorto(p)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        </>
       )}
 
       {tipo === "especial" && (
@@ -142,12 +232,28 @@ export function FormEvento({
         <Etiqueta htmlFor={id("titulo")} ayuda="Opcional. Si lo dejás vacío se arma solo, por ejemplo “Juntada en lo de Juan”.">
           Título
         </Etiqueta>
-        <input id={id("titulo")} name="titulo" defaultValue={valores.titulo ?? ""} className="campo" maxLength={60} autoComplete="off" />
+        <input
+          id={id("titulo")}
+          name="titulo"
+          defaultValue={valores.titulo ?? ""}
+          className="campo"
+          maxLength={60}
+          autoComplete="off"
+        />
       </div>
 
       <div>
-        <Etiqueta htmlFor={id("lugar")} ayuda={tipo === "casa" ? "Opcional: la dirección, por si alguien no la sabe." : undefined}>
-          {tipo === "cena" ? "¿Dónde?" : "Lugar"}
+        <Etiqueta
+          htmlFor={id("lugar")}
+          ayuda={
+            tipo === "casa"
+              ? "Opcional: la dirección, por si alguien no la sabe."
+              : salida
+                ? "Si todavía no saben, dejalo vacío."
+                : undefined
+          }
+        >
+          {tipo === "cena" ? "¿Dónde?" : salida ? "¿A qué boliche?" : "Lugar"}
         </Etiqueta>
         <input
           id={id("lugar")}
@@ -174,10 +280,30 @@ export function FormEvento({
           />
         </div>
         <div>
-          <Etiqueta htmlFor={id("hora")}>{tipo === "casa" ? "Llegada" : "Hora"}</Etiqueta>
+          <Etiqueta htmlFor={id("hora")}>
+            {tipo === "casa" ? "Llegada" : conPrevia ? "Previa" : salida ? "Boliche" : "Hora"}
+          </Etiqueta>
           <input id={id("hora")} name="hora" type="time" required defaultValue={valores.hora} className="campo" />
         </div>
       </div>
+
+      {conPrevia && (
+        <div>
+          <Etiqueta
+            htmlFor={id("hora_boliche")}
+            ayuda="Opcional. Si es pasada la medianoche, cuenta como el día siguiente. El que llega directo al boliche se mide contra esta hora."
+          >
+            Hora del boliche
+          </Etiqueta>
+          <input
+            id={id("hora_boliche")}
+            name="hora_boliche"
+            type="time"
+            defaultValue={valores.hora_boliche ?? ""}
+            className="campo w-32"
+          />
+        </div>
+      )}
 
       {yaPaso && (
         <p className="rounded-xl border border-linea bg-tinta-50 px-4 py-3 text-sm font-semibold text-tinta-oscura">
@@ -197,9 +323,7 @@ export function FormEvento({
             <input type="checkbox" name="usa_qr" defaultChecked={valores.usa_qr} className="mt-1 size-5 accent-tinta" />
             <span>
               <span className="block font-bold">Registrar llegadas con QR</span>
-              <span className="block text-sm text-apagado">
-                Si no, solo se anota quién fue y quién no (ideal para viajes).
-              </span>
+              <span className="block text-sm text-apagado">Si no, solo se anota quién fue y quién no (ideal para viajes).</span>
             </span>
           </label>
         </>
@@ -213,7 +337,10 @@ export function FormEvento({
 
       <fieldset>
         <legend className="mb-1 text-sm font-bold">Invitados</legend>
-        <p className="mb-2 text-xs text-apagado">Por defecto, todos. El anfitrión y los cumpleañeros siempre quedan invitados.</p>
+        <p className="mb-2 text-xs text-apagado">
+          Por defecto, todos. {salida ? "El organizador, el de la previa" : "El anfitrión"} y los cumpleañeros siempre quedan
+          invitados.
+        </p>
         <ChipsPersonas nombre="invitados" personas={personas} marcadas={valores.invitados} />
       </fieldset>
 

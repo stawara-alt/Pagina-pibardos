@@ -2,6 +2,7 @@
 // Funciones puras (sin base de datos). Todo se calcula con instantes, así que
 // las juntadas que cruzan la medianoche no necesitan ningún caso especial.
 
+import { horaDeReferencia } from "../asistencia";
 import { bajadasDeUltimoMomento } from "../rsvp";
 import type { CambioRsvp, Respuesta, TipoEvento } from "../tipos";
 
@@ -18,8 +19,16 @@ export type EventoCalculo = {
   creado_por: string;
   /** Juntada de antes de la app (o cargada para atrás): las respuestas no cuentan. */
   sin_respuestas?: boolean;
+  /** Salidas: quién organiza (si no, el que la creó) y a qué hora van al boliche. */
+  organizador_id?: string | null;
+  hora_boliche?: Date | null;
   invitaciones: { user_id: string; rsvp: Respuesta | null }[];
-  asistencias: { user_id: string; llegada: Date | null; salida: Date | null; salida_automatica: boolean }[];
+  asistencias: {
+    user_id: string;
+    llegada: Date | null;
+    salida: Date | null;
+    salida_automatica: boolean;
+  }[];
   historial: CambioRsvp[];
 };
 
@@ -79,7 +88,9 @@ const minutos = (desde: Date, hasta: Date) => Math.round((hasta.getTime() - desd
 export function participaciones(e: EventoCalculo, config: ConfigReglas): Participacion[] {
   // Sin respuestas (juntada de antes de la app): no hay plantones, ni "cumplió", ni "no respondió"
   const cuentanRespuestas = !e.sin_respuestas;
-  const bajadas = cuentanRespuestas ? bajadasDeUltimoMomento(e.historial, e.hora_citada, config.horas_ultimo_momento) : new Set<string>();
+  const bajadas = cuentanRespuestas
+    ? bajadasDeUltimoMomento(e.historial, e.hora_citada, config.horas_ultimo_momento)
+    : new Set<string>();
   const rsvpDe = new Map(e.invitaciones.map((i) => [i.user_id, i.rsvp]));
   const asistenciaDe = new Map(e.asistencias.map((a) => [a.user_id, a]));
   const personas = new Set<string>([
@@ -105,14 +116,18 @@ export function participaciones(e: EventoCalculo, config: ConfigReglas): Partici
     let apagoLaLuz: boolean | null = null;
     let minutosEnJuntada: number | null = null;
 
+    // En una salida, el de la previa también se va al boliche: su salida cuenta como la de todos
+    const anfitrionQueSale = esAnfitrion && e.tipo === "salida";
+
     if (fue && conHorarios) {
-      if (esAnfitrion) {
+      if (esAnfitrion && !anfitrionQueSale) {
         // Está en su casa: no llega tarde ni se va antes. Su tiempo es de la hora citada al pinche.
         if (e.hora_pinche) minutosEnJuntada = minutos(e.hora_citada, e.hora_pinche);
       } else if (a) {
-        if (a.llegada) {
+        // El de la previa está en su casa: no llega (ni tarde ni puntual). El que llega después de la hora del boliche, contra esa hora.
+        if (a.llegada && !anfitrionQueSale) {
           llegada = a.llegada;
-          tardanzaMin = Math.max(0, minutos(e.hora_citada, a.llegada));
+          tardanzaMin = Math.max(0, minutos(horaDeReferencia(e, a.llegada), a.llegada));
           llegoTarde = tardanzaMin > config.tolerancia_min;
         }
         if (e.hora_pinche && (a.salida || a.salida_automatica)) {
@@ -132,7 +147,7 @@ export function participaciones(e: EventoCalculo, config: ConfigReglas): Partici
       fue,
       rsvp,
       esAnfitrion,
-      organizo: fue && e.tipo !== "casa" && e.creado_por === userId,
+      organizo: fue && e.tipo !== "casa" && (e.organizador_id ?? e.creado_por) === userId,
       planton: cuentanRespuestas && !fue && rsvp === "voy",
       cumplio: cuentanRespuestas && fue && !esAnfitrion && rsvp === "voy",
       sorpresa: cuentanRespuestas && fue && !esAnfitrion && rsvp === "no_voy",

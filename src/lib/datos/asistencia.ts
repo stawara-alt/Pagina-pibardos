@@ -1,11 +1,14 @@
 import "server-only";
 import type { ISql } from "postgres";
 import { sql } from "../db";
+import { horaDeReferencia } from "../asistencia";
 import { registrarAuditoria } from "./eventos";
 import type { EstadoEvento, TipoEvento } from "../tipos";
 
 type EventoBloqueado = {
+  tipo: TipoEvento;
   hora_citada: Date;
+  hora_boliche: Date | null;
   estado: EstadoEvento;
   anfitrion_id: string | null;
   usa_qr: boolean;
@@ -13,7 +16,7 @@ type EventoBloqueado = {
 
 async function eventoParaActualizar(tx: ISql, eventoId: string): Promise<EventoBloqueado | null> {
   const filas = await tx<EventoBloqueado[]>`
-    select hora_citada, estado, anfitrion_id, usa_qr from events where id = ${eventoId} for update
+    select tipo, hora_citada, hora_boliche, estado, anfitrion_id, usa_qr from events where id = ${eventoId} for update
   `;
   return filas[0] ?? null;
 }
@@ -100,7 +103,7 @@ export async function registrarLlegada(
     await tx`insert into invitations (event_id, user_id) values (${eventoId}, ${userId}) on conflict do nothing`;
     await tx`update events set estado = 'en_curso' where id = ${eventoId} and estado = 'programado'`;
     await asegurarAnfitrion(tx, eventoId, e);
-    const tardanzaMin = Math.max(0, Math.round((at.getTime() - e.hora_citada.getTime()) / 60_000));
+    const tardanzaMin = Math.max(0, Math.round((at.getTime() - horaDeReferencia(e, at).getTime()) / 60_000));
     return { tipo: "llegada", tardanzaMin } as const;
   });
 }
@@ -108,21 +111,29 @@ export async function registrarLlegada(
 export type ResultadoSimple = { ok: true } | { ok: false; error: string };
 
 /** Cualquiera puede marcar que alguien se fue. Queda registrado quién lo marcó. */
-export async function marcarSalida(eventoId: string, userId: string, actorId: string, at: Date): Promise<ResultadoSimple> {
+export async function marcarSalida(
+  eventoId: string,
+  userId: string,
+  actorId: string,
+  at: Date,
+): Promise<ResultadoSimple & { termino?: Date }> {
   return sql.begin(async (tx) => {
     const e = await eventoParaActualizar(tx, eventoId);
     if (!e) return { ok: false, error: "Ese evento no existe." } as const;
     if (!abierto(e)) return { ok: false, error: "La juntada ya está cerrada." } as const;
-    if (e.anfitrion_id === userId) return { ok: false, error: "El anfitrión no se va: está en su casa." } as const;
+    const salida = e.tipo === "salida";
+    if (e.anfitrion_id === userId && !salida) return { ok: false, error: "El anfitrión no se va: está en su casa." } as const;
+    // En una salida, el de la previa también se va (del boliche): necesita su fila de llegada
+    if (salida) await asegurarAnfitrion(tx, eventoId, e);
     const filas = await tx<{ llegada: Date | null; salida: Date | null }[]>`
       select llegada, salida from attendance where event_id = ${eventoId} and user_id = ${userId} for update
     `;
     const a = filas[0];
     if (!a?.llegada) return { ok: false, error: "Esa persona no tiene marcada la llegada." } as const;
     if (a.salida) return { ok: false, error: "Ya estaba marcado que se fue." } as const;
-    const salida = at.getTime() < a.llegada.getTime() ? a.llegada : at;
+    const hora = at.getTime() < a.llegada.getTime() ? a.llegada : at;
     await tx`
-      update attendance set salida = ${salida}, salida_automatica = false, origen_salida = 'boton'
+      update attendance set salida = ${hora}, salida_automatica = false, origen_salida = 'boton'
       where event_id = ${eventoId} and user_id = ${userId}
     `;
     await registrarAuditoria(tx, {
@@ -131,8 +142,31 @@ export async function marcarSalida(eventoId: string, userId: string, actorId: st
       event_id: eventoId,
       user_id: userId,
       campo: "salida",
-      despues: salida.toISOString(),
+      despues: hora.toISOString(),
     });
+
+    // Salida: termina cuando se va el último del boliche
+    if (salida) {
+      const [{ quedan, ultima }] = await tx<{ quedan: number; ultima: Date | null }[]>`
+        select count(*) filter (where salida is null)::int as quedan, max(salida) as ultima
+        from attendance where event_id = ${eventoId} and llegada is not null
+      `;
+      if (quedan === 0 && ultima) {
+        const fin = ultima.getTime() < e.hora_citada.getTime() ? e.hora_citada : ultima;
+        await tx`
+          update events set hora_pinche = ${fin}, pinchado_por = ${actorId}, estado = 'pinchado', actualizado_at = now()
+          where id = ${eventoId}
+        `;
+        await registrarAuditoria(tx, {
+          actor_id: actorId,
+          accion: "pinchar",
+          event_id: eventoId,
+          campo: "ultimo_se_fue",
+          despues: fin.toISOString(),
+        });
+        return { ok: true, termino: fin } as const;
+      }
+    }
     return { ok: true } as const;
   });
 }
@@ -189,12 +223,22 @@ export async function pinchar(eventoId: string, actorId: string, at: Date): Prom
       update events set hora_pinche = ${at}, pinchado_por = ${actorId}, estado = 'pinchado', actualizado_at = now()
       where id = ${eventoId}
     `;
-    await registrarAuditoria(tx, { actor_id: actorId, accion: "pinchar", event_id: eventoId, despues: at.toISOString() });
+    await registrarAuditoria(tx, {
+      actor_id: actorId,
+      accion: "pinchar",
+      event_id: eventoId,
+      despues: at.toISOString(),
+    });
     return { ok: true } as const;
   });
 }
 
-export type FilaEnVivo = { user_id: string; llegada: Date | null; salida: Date | null; origen_llegada: string | null };
+export type FilaEnVivo = {
+  user_id: string;
+  llegada: Date | null;
+  salida: Date | null;
+  origen_llegada: string | null;
+};
 
 export async function asistenciaEnVivo(eventoId: string): Promise<FilaEnVivo[]> {
   return sql<FilaEnVivo[]>`
@@ -216,7 +260,12 @@ export async function quienMarcoSalidas(eventoId: string): Promise<Map<string, s
 // ---------------------------------------------------------------------
 // Correcciones a mano y carga retroactiva
 
-export type FilaManual = { user_id: string; fue: boolean; llegada: Date | null; salida: Date | null };
+export type FilaManual = {
+  user_id: string;
+  fue: boolean;
+  llegada: Date | null;
+  salida: Date | null;
+};
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
@@ -259,13 +308,22 @@ export async function guardarAsistenciaManual(
 
       if (!f.fue && antes) {
         await tx`delete from attendance where event_id = ${eventoId} and user_id = ${f.user_id}`;
-        await registrarAuditoria(tx, { actor_id: actorId, accion: "corregir_asistencia", event_id: eventoId, user_id: f.user_id, campo: "fue", antes: "sí", despues: "no" });
+        await registrarAuditoria(tx, {
+          actor_id: actorId,
+          accion: "corregir_asistencia",
+          event_id: eventoId,
+          user_id: f.user_id,
+          campo: "fue",
+          antes: "sí",
+          despues: "no",
+        });
         continue;
       }
       if (!f.fue) continue;
 
       const llegada = esAnfitrion ? e.hora_citada : f.llegada;
-      const salida = esAnfitrion ? (antes?.salida ?? null) : f.salida;
+      // El anfitrión no se va (está en su casa), salvo en una salida: ahí también se va del boliche
+      const salida = esAnfitrion && e.tipo !== "salida" ? (antes?.salida ?? null) : f.salida;
       if (!antes) {
         await tx`
           insert into attendance (event_id, user_id, llegada, salida, origen_llegada, origen_salida, editado_manual)
@@ -273,10 +331,18 @@ export async function guardarAsistenciaManual(
                   ${llegada ? (esAnfitrion ? "anfitrion" : origen) : null}, ${salida ? origen : null}, ${!ev.es_retroactivo})
         `;
         await tx`insert into invitations (event_id, user_id) values (${eventoId}, ${f.user_id}) on conflict do nothing`;
-        await registrarAuditoria(tx, { actor_id: actorId, accion: "corregir_asistencia", event_id: eventoId, user_id: f.user_id, campo: "fue", antes: "no", despues: "sí" });
+        await registrarAuditoria(tx, {
+          actor_id: actorId,
+          accion: "corregir_asistencia",
+          event_id: eventoId,
+          user_id: f.user_id,
+          campo: "fue",
+          antes: "no",
+          despues: "sí",
+        });
         continue;
       }
-      if (esAnfitrion) continue;
+      if (esAnfitrion && e.tipo !== "salida") continue;
       const cambioLlegada = iso(antes.llegada) !== iso(llegada);
       const cambioSalida = iso(antes.salida) !== iso(salida);
       if (!cambioLlegada && !cambioSalida) continue;
@@ -290,16 +356,39 @@ export async function guardarAsistenciaManual(
         where event_id = ${eventoId} and user_id = ${f.user_id}
       `;
       if (cambioLlegada) {
-        await registrarAuditoria(tx, { actor_id: actorId, accion: "corregir_asistencia", event_id: eventoId, user_id: f.user_id, campo: "llegada", antes: iso(antes.llegada), despues: iso(llegada) });
+        await registrarAuditoria(tx, {
+          actor_id: actorId,
+          accion: "corregir_asistencia",
+          event_id: eventoId,
+          user_id: f.user_id,
+          campo: "llegada",
+          antes: iso(antes.llegada),
+          despues: iso(llegada),
+        });
       }
       if (cambioSalida) {
-        await registrarAuditoria(tx, { actor_id: actorId, accion: "corregir_asistencia", event_id: eventoId, user_id: f.user_id, campo: "salida", antes: iso(antes.salida), despues: iso(salida) });
+        await registrarAuditoria(tx, {
+          actor_id: actorId,
+          accion: "corregir_asistencia",
+          event_id: eventoId,
+          user_id: f.user_id,
+          campo: "salida",
+          antes: iso(antes.salida),
+          despues: iso(salida),
+        });
       }
     }
 
     if (opciones.horaPinche && iso(opciones.horaPinche) !== iso(ev.hora_pinche)) {
       await tx`update events set hora_pinche = ${opciones.horaPinche} where id = ${eventoId}`;
-      await registrarAuditoria(tx, { actor_id: actorId, accion: "corregir_pinche", event_id: eventoId, campo: "hora_pinche", antes: iso(ev.hora_pinche), despues: iso(opciones.horaPinche) });
+      await registrarAuditoria(tx, {
+        actor_id: actorId,
+        accion: "corregir_pinche",
+        event_id: eventoId,
+        campo: "hora_pinche",
+        antes: iso(ev.hora_pinche),
+        despues: iso(opciones.horaPinche),
+      });
     }
     if (opciones.cerrar && abierto(e)) {
       if (pinche) {
@@ -309,7 +398,12 @@ export async function guardarAsistenciaManual(
         `;
       }
       await tx`update events set estado = 'pinchado', pinchado_por = ${actorId}, actualizado_at = now() where id = ${eventoId}`;
-      await registrarAuditoria(tx, { actor_id: actorId, accion: "cerrar_evento", event_id: eventoId, despues: iso(pinche) });
+      await registrarAuditoria(tx, {
+        actor_id: actorId,
+        accion: "cerrar_evento",
+        event_id: eventoId,
+        despues: iso(pinche),
+      });
     }
     return { ok: true } as const;
   });
@@ -318,7 +412,17 @@ export async function guardarAsistenciaManual(
 /** Juntadas que siguen abiertas pasadas las horas de aviso desde la hora citada. */
 export async function eventosSinCerrar(grupoId: string, horasAviso: number) {
   return sql<
-    { id: string; tipo: TipoEvento; subtipo: string | null; titulo: string | null; lugar: string | null; hora_citada: Date; anfitrion_id: string | null; creado_por: string; qr_abierto_por: string | null }[]
+    {
+      id: string;
+      tipo: TipoEvento;
+      subtipo: string | null;
+      titulo: string | null;
+      lugar: string | null;
+      hora_citada: Date;
+      anfitrion_id: string | null;
+      creado_por: string;
+      qr_abierto_por: string | null;
+    }[]
   >`
     select id, tipo, subtipo, titulo, lugar, hora_citada, anfitrion_id, creado_por, qr_abierto_por
     from events
@@ -330,7 +434,17 @@ export async function eventosSinCerrar(grupoId: string, horasAviso: number) {
 
 /** Historial de correcciones de un evento (para mostrar en la pantalla de asistencia). */
 export async function correccionesDe(eventoId: string) {
-  return sql<{ actor_id: string | null; accion: string; user_id: string | null; campo: string | null; antes: string | null; despues: string | null; at: Date }[]>`
+  return sql<
+    {
+      actor_id: string | null;
+      accion: string;
+      user_id: string | null;
+      campo: string | null;
+      antes: string | null;
+      despues: string | null;
+      at: Date;
+    }[]
+  >`
     select actor_id, accion, user_id, campo, antes, despues, at from audit_log
     where event_id = ${eventoId} and accion in ('corregir_asistencia', 'corregir_pinche', 'marcar_salida', 'deshacer_salida', 'pinchar', 'cerrar_evento')
     order by at desc limit 50

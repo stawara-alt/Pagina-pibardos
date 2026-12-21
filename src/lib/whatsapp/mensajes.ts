@@ -15,6 +15,8 @@ export type DatosAviso = {
   anfitrion: Persona | null;
   cumpleaneros: Persona[];
   link: string;
+  /** Salidas con previa: a qué hora van al boliche */
+  hora_boliche?: Date | null;
 };
 
 const EMOJI_SUBTIPO: [RegExp, string][] = [
@@ -28,6 +30,7 @@ const EMOJI_SUBTIPO: [RegExp, string][] = [
 export function emojiEvento(tipo: TipoEvento, subtipo: string | null): string {
   if (tipo === "casa") return "🏠";
   if (tipo === "cena") return "🍽️";
+  if (tipo === "salida") return "🪩";
   for (const [re, emoji] of EMOJI_SUBTIPO) if (subtipo && re.test(subtipo)) return emoji;
   return "🎉";
 }
@@ -47,15 +50,28 @@ export function tituloEvento(e: Pick<DatosAviso, "tipo" | "subtipo" | "titulo" |
   if (e.titulo?.trim()) return e.titulo.trim();
   if (e.tipo === "casa") return e.anfitrion ? `Juntada en lo de ${nombreCorto(e.anfitrion)}` : "Juntada";
   if (e.tipo === "cena") return e.lugar?.trim() ? `Cena en ${e.lugar.trim()}` : "Cena afuera";
+  if (e.tipo === "salida") {
+    const boliche = e.lugar?.trim();
+    if (e.anfitrion) return `Previa en lo de ${nombreCorto(e.anfitrion)}${boliche ? ` y ${boliche}` : ""}`;
+    return boliche ? `Salida a ${boliche}` : "Salida";
+  }
   return e.subtipo?.trim() ? capitalizar(e.subtipo.trim()) : "Evento especial";
 }
 
 /** "viernes 12/12, llegada 21:30" o "del viernes 12/12 al domingo 14/12 (arranca 08:00)" */
-export function cuandoEvento(e: Pick<DatosAviso, "tipo" | "hora_citada" | "fecha_fin">): string {
+export function cuandoEvento(
+  e: Pick<DatosAviso, "tipo" | "hora_citada" | "fecha_fin"> & {
+    anfitrion?: Persona | null;
+    hora_boliche?: Date | null;
+  },
+): string {
   const dia = diaCorto(e.hora_citada);
   const h = hora(e.hora_citada);
   if (e.fecha_fin && diaCorto(e.fecha_fin) !== dia) {
     return `del ${dia} al ${diaCorto(e.fecha_fin)} (arranca ${h})`;
+  }
+  if (e.tipo === "salida" && e.anfitrion) {
+    return `${dia}, previa ${h}${e.hora_boliche ? ` y boliche ${hora(e.hora_boliche)}` : ""}`;
   }
   return e.tipo === "casa" ? `${dia}, llegada ${h}` : `${dia}, a las ${h}`;
 }

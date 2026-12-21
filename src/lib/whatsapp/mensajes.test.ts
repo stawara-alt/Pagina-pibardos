@@ -70,6 +70,15 @@ describe("utilidades", () => {
     expect(tituloEvento({ ...base, tipo: "especial", subtipo: "recital", anfitrion: null })).toBe("Recital");
   });
 
+  it("salidas: previa en lo de alguien y boliche", () => {
+    const salida = { ...base, tipo: "salida" as const, lugar: "Crobar", hora_citada: desdeInputs("2026-12-11", "23:00") };
+    expect(mensajeInvitacion({ ...salida, hora_boliche: desdeInputs("2026-12-12", "01:30") }).split("\n")[0]).toBe(
+      "🪩 Previa en lo de Juan y Crobar — viernes 11/12, previa 23:00 y boliche 01:30.",
+    );
+    expect(tituloEvento({ ...salida, anfitrion: null })).toBe("Salida a Crobar");
+    expect(tituloEvento({ ...salida, anfitrion: null, lugar: null })).toBe("Salida");
+  });
+
   it("enumerar", () => {
     expect(enumerar(["A"])).toBe("A");
     expect(enumerar(["A", "B", "C"])).toBe("A, B y C");

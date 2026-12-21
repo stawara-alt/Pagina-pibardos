@@ -32,7 +32,11 @@ async function textoLlegada(r: ResultadoLlegada, grupoId: string): Promise<Mensa
     case "ya":
       return { tipo: "aviso", titulo: "Ya estabas", detalle: `Tu llegada quedó marcada a las ${hora(r.llegada)}.` };
     case "anfitrion":
-      return { tipo: "aviso", titulo: "Sos el anfitrión 🏠", detalle: "Tu llegada cuenta a la hora citada: no hace falta escanear." };
+      return {
+        tipo: "aviso",
+        titulo: "Sos el anfitrión 🏠",
+        detalle: "Tu llegada cuenta a la hora citada: no hace falta escanear.",
+      };
     case "cerrado":
       return {
         tipo: "error",
@@ -50,12 +54,20 @@ export async function confirmarLlegadaEscaneada(eventoId: string): Promise<Mensa
   const almacen = await cookies();
   const escaneo = await verificarEscaneo(almacen.get(COOKIE_ESCANEO)?.value);
   if (!escaneo || escaneo.eventoId !== eventoId || Date.now() - escaneo.at > MINUTOS_ESCANEO * 60_000) {
-    return { tipo: "error", titulo: "Escaneá el QR", detalle: "Para marcar tu llegada, escaneá el QR del celular del anfitrión." };
+    return {
+      tipo: "error",
+      titulo: "Escaneá el QR",
+      detalle: "Para marcar tu llegada, escaneá el QR del celular del anfitrión.",
+    };
   }
   almacen.delete(COOKIE_ESCANEO);
   // El QR tiene que ser de una juntada de tu grupo
   if (!(await obtenerEvento(eventoId, yo.grupo_id))) {
-    return { tipo: "error", titulo: "Ese QR es de otro grupo", detalle: "Entraste con una cuenta de otro grupo. Cambiá de grupo desde Vos y escaneá de nuevo." };
+    return {
+      tipo: "error",
+      titulo: "Ese QR es de otro grupo",
+      detalle: "Entraste con una cuenta de otro grupo. Cambiá de grupo desde Vos y escaneá de nuevo.",
+    };
   }
   const r = await registrarLlegada(eventoId, yo.id, new Date(escaneo.at), "qr");
   return textoLlegada(r, yo.grupo_id);
@@ -85,6 +97,8 @@ export async function marcarSalidaAccion(eventoId: string, userId: string): Prom
   if (!(await obtenerEvento(eventoId, yo.grupo_id))) return { error: "Ese evento no existe." };
   const r = await marcarSalida(eventoId, userId, yo.id, new Date());
   if (!r.ok) return { error: r.error };
+  // Se fue el último de la salida: terminó sola
+  if (r.termino) redirect(`/e/${eventoId}?termino=1`);
   refresh();
   return {};
 }

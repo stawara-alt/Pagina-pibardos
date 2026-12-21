@@ -14,6 +14,7 @@ export const TIPOS: { valor: TipoEvento | null; texto: string }[] = [
   { valor: null, texto: "Todo" },
   { valor: "casa", texto: "En casa" },
   { valor: "cena", texto: "Cenas" },
+  { valor: "salida", texto: "Salidas" },
   { valor: "especial", texto: "Especiales" },
 ];
 

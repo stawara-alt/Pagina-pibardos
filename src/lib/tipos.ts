@@ -1,5 +1,5 @@
 export type Rol = "admin" | "normal";
-export type TipoEvento = "casa" | "cena" | "especial";
+export type TipoEvento = "casa" | "cena" | "especial" | "salida";
 export type EstadoEvento = "programado" | "en_curso" | "pinchado" | "cancelado";
 export type Respuesta = "voy" | "no_voy" | "tal_vez";
 
@@ -36,6 +36,10 @@ export type Evento = {
   es_retroactivo: boolean;
   /** Las respuestas no cuentan para los puntos (juntada de antes de la app). */
   sin_respuestas: boolean;
+  /** Salidas: quién la organiza (null = el que la creó). */
+  organizador_id: string | null;
+  /** Salidas con previa: a qué hora van al boliche. */
+  hora_boliche: Date | null;
   notas: string | null;
 };
 
