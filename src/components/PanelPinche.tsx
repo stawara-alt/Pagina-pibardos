@@ -36,7 +36,12 @@ export function PanelPinche({
 
   if (!abierto) {
     return (
-      <button type="button" onClick={() => setAbierto(true)} className={`min-h-12 w-full rounded-xl font-bold ${principal}`}>
+      <button
+        type="button"
+        onClick={() => setAbierto(true)}
+        // En una salida es por si acaso (termina sola): no compite con los botones de la salida
+        className={`min-h-12 w-full rounded-xl font-bold ${salida && !oscuro ? "border border-linea bg-hoja text-texto" : principal}`}
+      >
         {salida ? "Terminar la salida" : "Pinchó la juntada"}
       </button>
     );

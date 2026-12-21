@@ -114,7 +114,10 @@ describe("tablaGeneral", () => {
     const cumple = evento("cumple", "2026-03-14", {
       ...sinQr,
       cumpleaneros: ["juan"],
-      invitaciones: [{ user_id: "juan", rsvp: null }, { user_id: "tomi", rsvp: null }],
+      invitaciones: [
+        { user_id: "juan", rsvp: null },
+        { user_id: "tomi", rsvp: null },
+      ],
       asistencias: [fue("juan"), fue("tomi")],
     });
     const viaje = evento("viaje", "2026-02-20", {
@@ -213,5 +216,88 @@ describe("puntos propios del grupo", () => {
     expect(pts.juan).toBe(1 + 50);
     expect(pts.tomi).toBe(1 + 2 - 12 + 3);
     expect(puntosTardanza(300, 10, propios)).toBe(-20);
+  });
+});
+
+describe("puntos de las salidas", () => {
+  const P = PUNTOS_POR_DEFECTO;
+  const citada = h("2026-12-11", "23:00");
+  const fila = (user_id: string, min: number, previa: boolean, boliche: boolean) => ({
+    user_id,
+    llegada: new Date(citada.getTime() + min * 60_000),
+    salida: null,
+    salida_automatica: true,
+    previa,
+    boliche,
+    llegada_boliche: boliche ? new Date(citada.getTime() + 150 * 60_000) : null,
+  });
+  const salida = (extra: Partial<EventoCalculo> = {}) =>
+    evento("s", "2026-12-11", {
+      tipo: "salida",
+      hora_citada: citada,
+      hora_boliche: new Date(citada.getTime() + 150 * 60_000),
+      hora_pinche: new Date(citada.getTime() + 7 * 3600_000),
+      anfitrion_id: "facu",
+      creado_por: "juan",
+      organizador_id: "lu",
+      asistencias: [
+        { ...fila("facu", 0, true, true), llegada: citada },
+        fila("lu", 0, true, true),
+        fila("tomi", 0, true, false),
+        { ...fila("sofi", 150, false, true), llegada_boliche: new Date(citada.getTime() + 150 * 60_000) },
+      ],
+      ...extra,
+    });
+  const puntosDe = (id: string, e = salida()) => tablaGeneral([e], config).filas.find((f) => f.userId === id)!;
+
+  it("previa y boliche suman cada una, y hacer las dos suma un extra", () => {
+    const tomi = puntosDe("tomi");
+    expect(tomi.conceptos.previa.puntos).toBe(P.salidaPrevia);
+    expect(tomi.conceptos.boliche.veces).toBe(0);
+    expect(tomi.conceptos.lasDos.veces).toBe(0);
+    expect(tomi.conceptos.asistencia.veces).toBe(0);
+
+    const sofi = puntosDe("sofi");
+    expect(sofi.conceptos.boliche.puntos).toBe(P.salidaBoliche);
+    expect(sofi.conceptos.previa.veces).toBe(0);
+    // Llegó justo a la hora del boliche: puntual
+    expect(sofi.conceptos.puntual.puntos).toBe(P.puntual);
+
+    const lu = puntosDe("lu");
+    expect(lu.conceptos.lasDos.puntos).toBe(P.salidaLasDos);
+    expect(lu.conceptos.cerroBoliche.puntos).toBe(P.salidaCerro);
+    expect(lu.conceptos.apagoLaLuz.veces).toBe(0);
+  });
+
+  it("poner casa para la previa y organizar tienen sus propios puntos", () => {
+    const facu = puntosDe("facu");
+    expect(facu.conceptos.casaPrevia.puntos).toBe(P.salidaCasa);
+    expect(facu.conceptos.casa.veces).toBe(0);
+    expect(facu.casas).toBe(1);
+    const lu = puntosDe("lu");
+    expect(lu.conceptos.organizoSalida.puntos).toBe(P.salidaOrganizo);
+    expect(lu.conceptos.organizo.veces).toBe(0);
+    // Lu: previa + boliche + las dos + organizó + cerró el boliche + puntual (y no respondió: no estaba invitada)
+    expect(lu.puntos).toBe(
+      P.salidaPrevia + P.salidaBoliche + P.salidaLasDos + P.salidaOrganizo + P.salidaCerro + P.puntual + P.sinResponder,
+    );
+  });
+
+  it("el que fue solo a la previa no cierra el boliche ni se va antes", () => {
+    const tomi = puntosDe("tomi");
+    expect(tomi.conceptos.cerroBoliche.veces).toBe(0);
+    expect(tomi.conceptos.seFueAntes.veces).toBe(0);
+  });
+
+  it("los puntos de las salidas se pueden cambiar", () => {
+    const propios = { ...P, salidaBoliche: 20, salidaPrevia: 1 };
+    const sofi = tablaGeneral([salida()], { ...config, puntos: propios }).filas.find((f) => f.userId === "sofi")!;
+    expect(sofi.conceptos.boliche.puntos).toBe(20);
+  });
+
+  it("una salida de cumpleaños vale como cumpleaños", () => {
+    const tomi = puntosDe("tomi", salida({ cumpleaneros: ["lu"] }));
+    expect(tomi.conceptos.cumple.puntos).toBe(P.asistenciaEspecial);
+    expect(tomi.conceptos.previa.veces).toBe(0);
   });
 });

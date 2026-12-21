@@ -86,6 +86,8 @@ create table events (
   organizador_id  uuid references users(id),        -- salidas: quién la organiza (si no, el que la creó)
   hora_boliche    timestamptz,                       -- salidas con previa: a qué hora van al boliche
   cancelada_ya_terminada boolean not null default false, -- la canceló un admin cuando ya había terminado
+  fin_previa      timestamptz,                       -- salidas: cuándo se fueron de la previa al boliche
+  inicio_boliche  timestamptz,                       -- salidas: cuándo entraron al boliche
   notas           text,
   creado_at       timestamptz not null default now(),
   actualizado_at  timestamptz not null default now(),
@@ -136,6 +138,9 @@ create table attendance (
   origen_salida     origen_horario,
   ultimo_scan_at    timestamptz,
   editado_manual    boolean not null default false,
+  previa            boolean,      -- salidas: fue a la previa (null en las demás juntadas)
+  boliche           boolean,      -- salidas: fue al boliche
+  llegada_boliche   timestamptz,  -- salidas: a qué hora llegó al boliche
   primary key (event_id, user_id),
   constraint salida_despues_de_llegada check (salida is null or llegada is null or salida >= llegada)
 );

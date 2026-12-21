@@ -2,7 +2,7 @@
 // Funciones puras (sin base de datos). Todo se calcula con instantes, así que
 // las juntadas que cruzan la medianoche no necesitan ningún caso especial.
 
-import { horaDeReferencia } from "../asistencia";
+import { horaDeReferencia, partesDe } from "../salida";
 import { bajadasDeUltimoMomento } from "../rsvp";
 import type { CambioRsvp, Respuesta, TipoEvento } from "../tipos";
 
@@ -28,6 +28,10 @@ export type EventoCalculo = {
     llegada: Date | null;
     salida: Date | null;
     salida_automatica: boolean;
+    /** Salidas: a qué partes fue y cuándo llegó al boliche. */
+    previa?: boolean | null;
+    boliche?: boolean | null;
+    llegada_boliche?: Date | null;
   }[];
   historial: CambioRsvp[];
 };
@@ -80,6 +84,9 @@ export type Participacion = {
   apagoLaLuz: boolean | null;
   /** Minutos que estuvo en la juntada. */
   minutosEnJuntada: number | null;
+  /** Salidas: si fue a la previa y al boliche (null en las demás juntadas). */
+  fuePrevia: boolean | null;
+  fueBoliche: boolean | null;
 };
 
 const minutos = (desde: Date, hasta: Date) => Math.round((hasta.getTime() - desde.getTime()) / 60_000);
@@ -102,11 +109,17 @@ export function participaciones(e: EventoCalculo, config: ConfigReglas): Partici
   const conHorarios = e.usa_qr;
   const categoria = categoriaEvento(e);
 
+  const esSalida = e.tipo === "salida";
+
   return [...personas].map((userId) => {
     const esAnfitrion = e.anfitrion_id === userId;
     const a = asistenciaDe.get(userId);
     const fue = esAnfitrion || !!a;
     const rsvp = rsvpDe.get(userId) ?? null;
+    // Salidas: a qué partes fue. El de la previa siempre estuvo en la previa.
+    const partes = esSalida && fue ? partesDe(e, a ?? { llegada: null }) : null;
+    const fuePrevia = esSalida ? !!partes && (partes.previa || esAnfitrion) : null;
+    const fueBoliche = esSalida ? !!partes && (a ? partes.boliche : false) : null;
 
     let llegada: Date | null = null;
     let tardanzaMin: number | null = null;
@@ -124,13 +137,15 @@ export function participaciones(e: EventoCalculo, config: ConfigReglas): Partici
         // Está en su casa: no llega tarde ni se va antes. Su tiempo es de la hora citada al pinche.
         if (e.hora_pinche) minutosEnJuntada = minutos(e.hora_citada, e.hora_pinche);
       } else if (a) {
-        // El de la previa está en su casa: no llega (ni tarde ni puntual). El que llega después de la hora del boliche, contra esa hora.
+        // El de la previa está en su casa: no llega (ni tarde ni puntual). El que va directo al boliche, contra esa hora.
         if (a.llegada && !anfitrionQueSale) {
           llegada = a.llegada;
-          tardanzaMin = Math.max(0, minutos(horaDeReferencia(e, a.llegada), a.llegada));
+          const referencia = esSalida ? horaDeReferencia(e, !!fuePrevia) : e.hora_citada;
+          tardanzaMin = Math.max(0, minutos(referencia, a.llegada));
           llegoTarde = tardanzaMin > config.tolerancia_min;
         }
-        if (e.hora_pinche && (a.salida || a.salida_automatica)) {
+        // En una salida, quedarse hasta el final (o irse antes) cuenta solo para los que fueron al boliche
+        if (e.hora_pinche && (a.salida || a.salida_automatica) && fueBoliche !== false) {
           minutosAntesDelPinche = a.salida_automatica || !a.salida ? 0 : Math.max(0, minutos(a.salida, e.hora_pinche));
           seFueAntes = minutosAntesDelPinche > config.umbral_salida_min;
           apagoLaLuz = !seFueAntes;
@@ -160,6 +175,8 @@ export function participaciones(e: EventoCalculo, config: ConfigReglas): Partici
       seFueAntes,
       apagoLaLuz,
       minutosEnJuntada,
+      fuePrevia,
+      fueBoliche,
     };
   });
 }

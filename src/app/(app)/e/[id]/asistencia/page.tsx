@@ -12,6 +12,7 @@ import { obtenerEvento } from "@/lib/datos/eventos";
 import { listarUsuarios } from "@/lib/datos/usuarios";
 import { mapaUsuarios, titulo } from "@/lib/eventos-ui";
 import { diaCorto, diaMes, hora } from "@/lib/time";
+import { partesDe, tienePrevia } from "@/lib/salida";
 import { nombreCorto, type Usuario } from "@/lib/tipos";
 
 export const metadata: Metadata = { title: "Asistencia" };
@@ -31,6 +32,11 @@ const CAMPO: Record<string, string> = {
   salida: "salida",
   fue: "si fue",
   hora_pinche: "hora de pinche",
+  previa: "si fue a la previa",
+  boliche: "si fue al boliche",
+  llegada_boliche: "llegada al boliche",
+  fin_previa: "hora en que se fueron de la previa",
+  inicio_boliche: "hora en que entraron al boliche",
 };
 
 function textoCambio(valor: string | null): string {
@@ -80,12 +86,15 @@ async function Contenido({ params }: Props) {
     .sort((a, b) => nombreCorto(a).localeCompare(nombreCorto(b)));
 
   const salida = evento.tipo === "salida";
+  const conPrevia = salida && tienePrevia(evento);
   const fila = (u: Usuario, invitado: boolean) => {
     const a = asistencia.get(u.id);
     const esAnfitrion = u.id === evento.anfitrion_id;
     const fue = esAnfitrion || !!a || (invitado && sinCargar && (evento.es_retroactivo || rsvp.get(u.id) === "voy"));
+    // Salidas: a qué partes fue (los nuevos, a las dos)
+    const partes = a ? partesDe(evento, a) : { previa: true, boliche: true };
     return (
-      <li key={u.id} className="px-4 py-3">
+      <li key={u.id} className="group px-4 py-3">
         <input type="hidden" name="persona" value={u.id} />
         <label className="flex cursor-pointer items-center gap-3">
           <input
@@ -93,7 +102,7 @@ async function Contenido({ params }: Props) {
             name={`fue_${u.id}`}
             defaultChecked={fue}
             disabled={esAnfitrion}
-            className="size-5 accent-tinta"
+            className="fue size-5 accent-tinta"
           />
           {esAnfitrion && <input type="hidden" name={`fue_${u.id}`} value="on" />}
           <Avatar persona={u} tamanio="sm" />
@@ -103,12 +112,40 @@ async function Contenido({ params }: Props) {
           </span>
           {esAnfitrion && <span className="text-sm text-apagado">{salida ? "hizo la previa" : "pone casa"}</span>}
         </label>
+        {conPrevia && (
+          // Las partes y los horarios aparecen al tildar que fue
+          <div className="mt-2 hidden gap-2 pl-8 group-has-[.fue:checked]:flex">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-linea px-3 text-sm font-semibold has-checked:border-tinta has-checked:bg-tinta-50">
+              <input
+                type="checkbox"
+                name={`previa_${u.id}`}
+                defaultChecked={esAnfitrion || partes.previa}
+                disabled={esAnfitrion}
+                className="size-4 accent-tinta"
+              />
+              Previa
+            </label>
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-linea px-3 text-sm font-semibold has-checked:border-tinta has-checked:bg-tinta-50">
+              <input
+                type="checkbox"
+                name={`boliche_${u.id}`}
+                defaultChecked={a ? partes.boliche : !esAnfitrion || evento.es_retroactivo}
+                className="size-4 accent-tinta"
+              />
+              Boliche
+            </label>
+          </div>
+        )}
         {conHorarios && (!esAnfitrion || salida) && (
           <Horarios
-            soloSalida={esAnfitrion}
+            soloSalida={esAnfitrion && !conPrevia}
+            enPrevia={conPrevia ? (esAnfitrion ? "anfitrion" : "si") : undefined}
             plegado={evento.es_retroactivo && !a?.llegada && !a?.salida}
             uid={u.id}
-            llegada={a?.llegada ? hora(a.llegada) : ""}
+            llegada={a?.llegada && (!conPrevia || partes.previa) ? hora(a.llegada) : ""}
+            llegadaBoliche={
+              a?.llegada_boliche ? hora(a.llegada_boliche) : conPrevia && a?.llegada && !partes.previa ? hora(a.llegada) : ""
+            }
             salida={a?.salida ? hora(a.salida) : ""}
           />
         )}
@@ -148,10 +185,35 @@ async function Contenido({ params }: Props) {
           </div>
         )}
 
+        {conHorarios && conPrevia && (
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Etiqueta htmlFor={`fin-previa-${evento.id}`}>Se fueron de la previa</Etiqueta>
+              <input
+                id={`fin-previa-${evento.id}`}
+                name="fin_previa"
+                type="time"
+                defaultValue={evento.fin_previa ? hora(evento.fin_previa) : ""}
+                className="campo"
+              />
+            </div>
+            <div>
+              <Etiqueta htmlFor={`inicio-boliche-${evento.id}`}>Entraron al boliche</Etiqueta>
+              <input
+                id={`inicio-boliche-${evento.id}`}
+                name="inicio_boliche"
+                type="time"
+                defaultValue={evento.inicio_boliche ? hora(evento.inicio_boliche) : ""}
+                className="campo"
+              />
+            </div>
+          </div>
+        )}
+
         {conHorarios && (
           <div>
             <Etiqueta htmlFor={`pinche-${evento.id}`} ayuda="Las horas después de medianoche se toman como del día siguiente.">
-              Hora en que pinchó
+              {salida ? "Hora en que terminó" : "Hora en que pinchó"}
             </Etiqueta>
             <input
               id={`pinche-${evento.id}`}
@@ -205,6 +267,12 @@ async function Contenido({ params }: Props) {
                 case "cerrar_evento":
                   texto = "cerró la juntada";
                   break;
+                case "fin_previa":
+                  texto = `marcó que se fueron de la previa a las ${textoCambio(c.despues)}`;
+                  break;
+                case "inicio_boliche":
+                  texto = `marcó que entraron al boliche a las ${textoCambio(c.despues)}`;
+                  break;
                 default:
                   texto = `cambió ${CAMPO[c.campo ?? ""] ?? c.campo}${sobre ? ` de ${nombreCorto(sobre)}` : ""}: ${textoCambio(c.antes)} → ${textoCambio(c.despues)}`;
               }
@@ -230,17 +298,41 @@ function Horarios({
   plegado,
   uid,
   llegada,
+  llegadaBoliche = "",
   salida,
   soloSalida = false,
+  enPrevia,
 }: {
   plegado: boolean;
   uid: string;
   llegada: string;
+  llegadaBoliche?: string;
   salida: string;
-  /** El de la previa de una salida: no llega (está en su casa), pero sí se va */
+  /** El de la previa de una salida sin boliche aparte: no llega (está en su casa), pero sí se va */
   soloSalida?: boolean;
+  /** Salidas con previa: tres horarios (previa, boliche, se fue). "anfitrion": la previa es en su casa. */
+  enPrevia?: "si" | "anfitrion";
 }) {
-  const campos = (
+  const campos = enPrevia ? (
+    <div className="mt-2 hidden grid-cols-3 gap-2 group-has-[.fue:checked]:grid">
+      {enPrevia === "anfitrion" ? (
+        <p className="self-end pb-3 text-xs text-apagado">En su casa</p>
+      ) : (
+        <label className="text-xs text-apagado">
+          A la previa
+          <input type="time" name={`llegada_${uid}`} defaultValue={llegada} className="campo mt-0.5 px-2" />
+        </label>
+      )}
+      <label className="text-xs text-apagado">
+        Al boliche
+        <input type="time" name={`llegada_boliche_${uid}`} defaultValue={llegadaBoliche} className="campo mt-0.5 px-2" />
+      </label>
+      <label className="text-xs text-apagado">
+        Se fue
+        <input type="time" name={`salida_${uid}`} defaultValue={salida} className="campo mt-0.5 px-2" />
+      </label>
+    </div>
+  ) : (
     <div className="mt-2 grid grid-cols-2 gap-2 pl-8">
       {soloSalida ? (
         <p className="self-end pb-3 text-xs text-apagado">Hizo la previa</p>

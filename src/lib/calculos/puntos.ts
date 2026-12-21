@@ -31,6 +31,20 @@ export const PUNTOS_POR_DEFECTO = {
   sinResponder: -2,
   /** Decir "Voy" y cumplir. (Decir "No voy" y aparecer no suma extra: el que confirma bien vale más.) */
   cumplio: 2,
+
+  // Salidas: en vez de lo de ir, poner casa, organizar y quedarse hasta el final
+  /** Ir a la previa. */
+  salidaPrevia: 4,
+  /** Ir al boliche. */
+  salidaBoliche: 8,
+  /** Hacer las dos: previa y boliche (además de cada una). */
+  salidaLasDos: 3,
+  /** Poner casa para la previa. */
+  salidaCasa: 6,
+  /** Organizar la salida (y ir). */
+  salidaOrganizo: 4,
+  /** Cerrar el boliche: quedarse hasta que se va el último. */
+  salidaCerro: 4,
 };
 
 export type ClavePuntos = keyof typeof PUNTOS_POR_DEFECTO;
@@ -45,30 +59,47 @@ export type ConfigPuntos = ConfigReglas & { puntos?: ValoresPuntos };
 export const LIMITE_PUNTOS = 100;
 
 /** Lo que el admin puede cambiar, en el orden en que se muestra. */
-export const CAMPOS_PUNTOS: { clave: ClavePuntos; texto: string; ayuda?: string; soloNegativo?: true }[] = [
-  { clave: "asistenciaEspecial", texto: "Ir a un cumpleaños o a un viaje/escapada", ayuda: "En vez de lo de ir a una juntada común." },
+export const CAMPOS_PUNTOS: {
+  clave: ClavePuntos;
+  texto: string;
+  ayuda?: string;
+  soloNegativo?: true;
+  /** Los de las salidas se muestran aparte. */
+  salida?: true;
+}[] = [
+  {
+    clave: "asistenciaEspecial",
+    texto: "Ir a un cumpleaños o a un viaje/escapada",
+    ayuda: "En vez de lo de ir a una juntada común.",
+  },
   { clave: "asistencia", texto: "Ir a cualquier otra juntada" },
   { clave: "cumplio", texto: "Decir que vas y cumplir" },
   { clave: "casa", texto: "Poner casa", ayuda: "Además de lo que suma por ir." },
-  { clave: "organizo", texto: "Organizar una cena o salida y ir" },
+  { clave: "organizo", texto: "Organizar una cena o evento y ir" },
   { clave: "puntual", texto: "Llegar puntual" },
   { clave: "apagoLaLuz", texto: "Quedarse hasta que pincha" },
-  { clave: "tardePorBloque", texto: "Llegar tarde: por cada 15 min", ayuda: "Pasada la tolerancia. Va en negativo.", soloNegativo: true },
+  {
+    clave: "tardePorBloque",
+    texto: "Llegar tarde: por cada 15 min",
+    ayuda: "Pasada la tolerancia. Va en negativo.",
+    soloNegativo: true,
+  },
   { clave: "topeTarde", texto: "Llegar tarde: lo máximo que resta", ayuda: "Por juntada. Va en negativo.", soloNegativo: true },
   { clave: "seFueAntes", texto: "Irse antes" },
   { clave: "sinResponder", texto: "No responder" },
   { clave: "bajada", texto: "Bajarse a último momento" },
   { clave: "planton", texto: "Decir que iba y no ir" },
+  { clave: "salidaPrevia", texto: "Ir a la previa", salida: true },
+  { clave: "salidaBoliche", texto: "Ir al boliche", salida: true },
+  { clave: "salidaLasDos", texto: "Hacer las dos", ayuda: "Previa y boliche: se suma a lo de cada una.", salida: true },
+  { clave: "salidaCasa", texto: "Poner casa para la previa", salida: true },
+  { clave: "salidaOrganizo", texto: "Organizar la salida y ir", salida: true },
+  { clave: "salidaCerro", texto: "Cerrar el boliche", ayuda: "Quedarse hasta que se va el último.", salida: true },
 ];
 
 function valorValido(clave: ClavePuntos, v: unknown): v is number {
   const campo = CAMPOS_PUNTOS.find((c) => c.clave === clave);
-  return (
-    typeof v === "number" &&
-    Number.isInteger(v) &&
-    Math.abs(v) <= LIMITE_PUNTOS &&
-    !(campo?.soloNegativo && v > 0)
-  );
+  return typeof v === "number" && Number.isInteger(v) && Math.abs(v) <= LIMITE_PUNTOS && !(campo?.soloNegativo && v > 0);
 }
 
 /** Puntos guardados (o null) → puntos completos: lo que falte o esté mal, de fábrica. */
@@ -84,7 +115,9 @@ export function normalizarPuntos(guardados: unknown): ValoresPuntos {
 }
 
 /** Lee lo que escribió el admin (texto de cada campo). */
-export function leerPuntos(crudo: Record<string, string | null | undefined>): { ok: true; puntos: ValoresPuntos } | { ok: false; error: string } {
+export function leerPuntos(
+  crudo: Record<string, string | null | undefined>,
+): { ok: true; puntos: ValoresPuntos } | { ok: false; error: string } {
   const r = { ...PUNTOS_POR_DEFECTO };
   for (const campo of CAMPOS_PUNTOS) {
     const t = (crudo[campo.clave] ?? "").trim().replace("−", "-");
@@ -106,7 +139,13 @@ export const CONCEPTOS = [
   { clave: "viaje", texto: "Fue a un viaje o escapada" },
   { clave: "asistencia", texto: "Fue a una juntada" },
   { clave: "casa", texto: "Puso casa" },
-  { clave: "organizo", texto: "Organizó una salida" },
+  { clave: "organizo", texto: "Organizó una cena o evento" },
+  { clave: "previa", texto: "Fue a la previa" },
+  { clave: "boliche", texto: "Fue al boliche" },
+  { clave: "lasDos", texto: "Hizo previa y boliche" },
+  { clave: "casaPrevia", texto: "Puso casa para la previa" },
+  { clave: "organizoSalida", texto: "Organizó una salida" },
+  { clave: "cerroBoliche", texto: "Cerró el boliche" },
   { clave: "cumplio", texto: "Dijo que iba y fue" },
   { clave: "puntual", texto: "Llegó puntual" },
   { clave: "tarde", texto: "Llegó tarde" },
@@ -130,18 +169,33 @@ export function puntosTardanza(tardanzaMin: number, toleranciaMin: number, PUNTO
 export function puntosDe(p: Participacion, config: ConfigPuntos): Partial<Record<Concepto, number>> {
   const PUNTOS = config.puntos ?? PUNTOS_POR_DEFECTO;
   const r: Partial<Record<Concepto, number>> = {};
+  const salida = p.fuePrevia !== null;
   if (p.fue) {
     if (p.categoria === "cumple") r.cumple = PUNTOS.asistenciaEspecial;
     else if (p.categoria === "viaje") r.viaje = PUNTOS.asistenciaEspecial;
-    else r.asistencia = PUNTOS.asistencia;
+    else if (salida) {
+      // Salidas: cada parte suma lo suyo, y hacer las dos suma un extra
+      if (p.fuePrevia) r.previa = PUNTOS.salidaPrevia;
+      if (p.fueBoliche) r.boliche = PUNTOS.salidaBoliche;
+      if (p.fuePrevia && p.fueBoliche) r.lasDos = PUNTOS.salidaLasDos;
+    } else r.asistencia = PUNTOS.asistencia;
   }
-  if (p.esAnfitrion) r.casa = PUNTOS.casa;
-  if (p.organizo) r.organizo = PUNTOS.organizo;
+  if (p.esAnfitrion) {
+    if (salida) r.casaPrevia = PUNTOS.salidaCasa;
+    else r.casa = PUNTOS.casa;
+  }
+  if (p.organizo) {
+    if (salida) r.organizoSalida = PUNTOS.salidaOrganizo;
+    else r.organizo = PUNTOS.organizo;
+  }
   if (p.tardanzaMin !== null) {
     if (p.llegoTarde) r.tarde = puntosTardanza(p.tardanzaMin, config.tolerancia_min, PUNTOS);
     else r.puntual = PUNTOS.puntual;
   }
-  if (p.apagoLaLuz) r.apagoLaLuz = PUNTOS.apagoLaLuz;
+  if (p.apagoLaLuz) {
+    if (salida) r.cerroBoliche = PUNTOS.salidaCerro;
+    else r.apagoLaLuz = PUNTOS.apagoLaLuz;
+  }
   if (p.seFueAntes) r.seFueAntes = PUNTOS.seFueAntes;
   if (p.planton) r.planton = PUNTOS.planton;
   if (p.bajadaUltimoMomento) r.bajada = PUNTOS.bajada;
@@ -172,7 +226,19 @@ export type FilaTabla = {
 
 function vacio(userId: string): FilaTabla {
   const conceptos = Object.fromEntries(CONCEPTOS.map((c) => [c.clave, { veces: 0, puntos: 0 }])) as FilaTabla["conceptos"];
-  return { userId, puntos: 0, invitado: 0, fue: 0, casas: 0, planton: 0, conceptos, tardanzaPromedio: null, ultima: null, posicion: 0, cambio: null };
+  return {
+    userId,
+    puntos: 0,
+    invitado: 0,
+    fue: 0,
+    casas: 0,
+    planton: 0,
+    conceptos,
+    tardanzaPromedio: null,
+    ultima: null,
+    posicion: 0,
+    cambio: null,
+  };
 }
 
 function calcular(eventos: EventoCalculo[], config: ConfigPuntos): FilaTabla[] {
@@ -208,7 +274,10 @@ function ordenar(filas: FilaTabla[]): FilaTabla[] {
   filas.sort((a, b) => b.puntos - a.puntos || b.fue - a.fue || a.planton - b.planton || a.userId.localeCompare(b.userId));
   filas.forEach((f, i) => {
     const anterior = filas[i - 1];
-    f.posicion = anterior && anterior.puntos === f.puntos && anterior.fue === f.fue && anterior.planton === f.planton ? anterior.posicion : i + 1;
+    f.posicion =
+      anterior && anterior.puntos === f.puntos && anterior.fue === f.fue && anterior.planton === f.planton
+        ? anterior.posicion
+        : i + 1;
   });
   return filas;
 }
@@ -226,10 +295,9 @@ export function tablaGeneral(eventos: EventoCalculo[], config: ConfigPuntos): Ta
   const ultimo = ordenados[ordenados.length - 1];
   if (!ultimo) return { filas, ultimoEventoId: null };
 
-  const puntosUltima = new Map(
-    participaciones(ultimo, config).map((p) => [p.userId, suma(puntosDe(p, config))]),
-  );
-  const antes = ordenados.length > 1 ? new Map(calcular(ordenados.slice(0, -1), config).map((f) => [f.userId, f.posicion])) : null;
+  const puntosUltima = new Map(participaciones(ultimo, config).map((p) => [p.userId, suma(puntosDe(p, config))]));
+  const antes =
+    ordenados.length > 1 ? new Map(calcular(ordenados.slice(0, -1), config).map((f) => [f.userId, f.posicion])) : null;
 
   for (const f of filas) {
     f.ultima = puntosUltima.get(f.userId) ?? null;

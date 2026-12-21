@@ -7,7 +7,7 @@ import type { CambioRsvp, Evento, Invitacion, Respuesta, TipoEvento } from "../t
 
 const columnas = () => sql`
   e.id, e.tipo, e.subtipo, e.titulo, e.lugar, e.hora_citada, e.fecha_fin, e.anfitrion_id,
-  e.creado_por, e.usa_qr, e.qr_abierto_por, e.hora_pinche, e.estado, e.es_retroactivo, e.sin_respuestas, e.cancelada_ya_terminada,
+  e.creado_por, e.usa_qr, e.qr_abierto_por, e.hora_pinche, e.estado, e.es_retroactivo, e.sin_respuestas, e.cancelada_ya_terminada, e.fin_previa, e.inicio_boliche,
   e.organizador_id, e.hora_boliche, e.notas
 `;
 
@@ -33,6 +33,10 @@ export type Asistencia = {
   origen_llegada: string | null;
   origen_salida: string | null;
   editado_manual: boolean;
+  /** Salidas: a qué partes fue y cuándo llegó al boliche. */
+  previa: boolean | null;
+  boliche: boolean | null;
+  llegada_boliche: Date | null;
 };
 
 export type EventoDetalle = Evento & {
@@ -51,7 +55,8 @@ export async function obtenerEvento(id: string, grupoId: string): Promise<Evento
     sql<{ user_id: string }[]>`select user_id from event_birthdays where event_id = ${id}`,
     sql<CambioRsvp[]>`select user_id, de, a, at from rsvp_history where event_id = ${id} order by at`,
     sql<Asistencia[]>`
-      select user_id, llegada, salida, salida_automatica, origen_llegada::text, origen_salida::text, editado_manual
+      select user_id, llegada, salida, salida_automatica, origen_llegada::text, origen_salida::text, editado_manual,
+        previa, boliche, llegada_boliche
       from attendance where event_id = ${id}
     `,
   ]);

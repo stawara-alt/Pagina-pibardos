@@ -42,6 +42,9 @@ export type Evento = {
   hora_boliche: Date | null;
   /** La canceló un admin cuando ya había terminado: al reactivarla vuelve a contar como terminada. */
   cancelada_ya_terminada: boolean;
+  /** Salidas: cuándo se fueron de la previa y cuándo entraron al boliche. */
+  fin_previa: Date | null;
+  inicio_boliche: Date | null;
   notas: string | null;
 };
 

@@ -70,20 +70,36 @@ export function Tabla({
             <ReglaPuntos texto="Ir a cualquier otra juntada" pts={PUNTOS.asistencia} />
             <ReglaPuntos texto="Decir que vas y cumplir" pts={PUNTOS.cumplio} />
             <ReglaPuntos texto="Poner casa (además de ir)" pts={PUNTOS.casa} />
-            <ReglaPuntos texto="Organizar una cena o salida y ir" pts={PUNTOS.organizo} />
+            <ReglaPuntos texto="Organizar una cena o evento y ir" pts={PUNTOS.organizo} />
             <ReglaPuntos texto="Llegar puntual" pts={PUNTOS.puntual} />
-            <ReglaPuntos texto={`Llegar tarde, cada 15 min pasada la tolerancia (máx. ${firmado(PUNTOS.topeTarde)})`} pts={PUNTOS.tardePorBloque} />
+            <ReglaPuntos
+              texto={`Llegar tarde, cada 15 min pasada la tolerancia (máx. ${firmado(PUNTOS.topeTarde)})`}
+              pts={PUNTOS.tardePorBloque}
+            />
             <ReglaPuntos texto="Quedarse hasta que pincha" pts={PUNTOS.apagoLaLuz} />
             <ReglaPuntos texto="Irse antes" pts={PUNTOS.seFueAntes} />
             <ReglaPuntos texto="No responder" pts={PUNTOS.sinResponder} />
             <ReglaPuntos texto="Bajarse a último momento" pts={PUNTOS.bajada} />
             <ReglaPuntos texto="Decir que iba y no ir" pts={PUNTOS.planton} />
           </ul>
+          <h3 className="mt-4 mb-1.5 font-bold">Salidas 🪩</h3>
+          <ul className="space-y-1.5">
+            <ReglaPuntos texto="Ir a la previa" pts={PUNTOS.salidaPrevia} />
+            <ReglaPuntos texto="Ir al boliche" pts={PUNTOS.salidaBoliche} />
+            <ReglaPuntos texto="Hacer las dos (además de cada una)" pts={PUNTOS.salidaLasDos} />
+            <ReglaPuntos texto="Poner casa para la previa" pts={PUNTOS.salidaCasa} />
+            <ReglaPuntos texto="Organizar la salida y ir" pts={PUNTOS.salidaOrganizo} />
+            <ReglaPuntos texto="Cerrar el boliche" pts={PUNTOS.salidaCerro} />
+          </ul>
+          <p className="mt-2 text-apagado">
+            En las salidas esto va en vez de lo de ir, poner casa, organizar y quedarse hasta el final. Lo demás cuenta igual. El
+            que va directo al boliche se mide contra la hora del boliche.
+          </p>
           <p className="mt-3 text-apagado">
-            El anfitrión no suma por puntualidad ni por quedarse: está en su casa. Decir que no e ir igual no suma extra: vale
-            más avisar bien. Un viaje es un evento especial que diga “viaje” o “escapada” en de qué se trata. Si un viaje
-            es además un cumpleaños, suma {PUNTOS.asistenciaEspecial} (no {PUNTOS.asistenciaEspecial * 2}). En eventos sin QR cuenta si fuiste y cómo respondiste. Empate: gana el
-            que fue a más juntadas.
+            El anfitrión no suma por puntualidad ni por quedarse: está en su casa. Decir que no e ir igual no suma extra: vale más
+            avisar bien. Un viaje es un evento especial que diga “viaje” o “escapada” en de qué se trata. Si un viaje es además un
+            cumpleaños, suma {PUNTOS.asistenciaEspecial} (no {PUNTOS.asistenciaEspecial * 2}). En eventos sin QR cuenta si fuiste
+            y cómo respondiste. Empate: gana el que fue a más juntadas.
           </p>
         </Hoja>
       </details>

@@ -210,7 +210,17 @@ describe("categoriaEvento", () => {
 });
 
 describe("salidas: previa y boliche", () => {
-  // Previa en lo de Juan a las 23:00, boliche a la 01:30. La armó Lu (aunque la cargó Juan). Terminó 05:40.
+  // Previa en lo de Juan a las 23:00 (boliche a la 01:30). La armó Lu (aunque la cargó Juan).
+  // Se fueron de la previa 01:10, entraron 01:40. Terminó 05:40.
+  const a = (user_id: string, llegada: string, salida: string, previa: boolean, boliche: boolean, alBoliche?: string) => ({
+    user_id,
+    llegada: llegada < "12:00" ? h("2026-12-12", llegada) : h("2026-12-11", llegada),
+    salida: salida < "12:00" ? h("2026-12-12", salida) : h("2026-12-11", salida),
+    salida_automatica: false,
+    previa,
+    boliche,
+    llegada_boliche: alBoliche ? h("2026-12-12", alBoliche) : null,
+  });
   function salida(extra: Partial<EventoCalculo> = {}): EventoCalculo {
     return juntada({
       tipo: "salida",
@@ -221,15 +231,36 @@ describe("salidas: previa y boliche", () => {
       creado_por: "juan",
       organizador_id: "lu",
       asistencias: [
-        { user_id: "juan", llegada: h("2026-12-11", "23:00"), salida: h("2026-12-12", "04:00"), salida_automatica: false },
-        { user_id: "lu", llegada: h("2026-12-11", "23:05"), salida: h("2026-12-12", "05:40"), salida_automatica: false },
-        { user_id: "tomi", llegada: h("2026-12-11", "23:40"), salida: h("2026-12-12", "05:40"), salida_automatica: false },
-        { user_id: "sofi", llegada: h("2026-12-12", "01:45"), salida: h("2026-12-12", "05:30"), salida_automatica: false },
-        { user_id: "nico", llegada: h("2026-12-12", "01:35"), salida: h("2026-12-12", "05:40"), salida_automatica: false },
+        a("juan", "23:00", "04:00", true, true, "01:40"),
+        a("lu", "23:05", "05:40", true, true, "01:40"),
+        a("tomi", "23:40", "05:40", true, true, "01:40"),
+        a("sofi", "01:45", "05:30", false, true, "01:45"),
+        a("nico", "01:35", "05:40", false, true, "01:35"),
+        a("pato", "23:10", "01:10", true, false),
       ],
       ...extra,
     });
   }
+
+  it("a qué partes fue cada uno", () => {
+    const ps = participaciones(salida(), config);
+    expect([de(ps, "tomi").fuePrevia, de(ps, "tomi").fueBoliche]).toEqual([true, true]);
+    expect([de(ps, "sofi").fuePrevia, de(ps, "sofi").fueBoliche]).toEqual([false, true]);
+    expect([de(ps, "pato").fuePrevia, de(ps, "pato").fueBoliche]).toEqual([true, false]);
+    expect([de(ps, "juan").fuePrevia, de(ps, "juan").fueBoliche]).toEqual([true, true]);
+  });
+
+  it("en las demás juntadas no hay partes", () => {
+    const p = de(
+      participaciones(
+        juntada({ asistencias: [{ user_id: "tomi", llegada: h("2026-12-11", "21:40"), salida: null, salida_automatica: true }] }),
+        config,
+      ),
+      "tomi",
+    );
+    expect(p.fuePrevia).toBeNull();
+    expect(p.fueBoliche).toBeNull();
+  });
 
   it("el que llega a la previa se mide contra la hora de la previa", () => {
     const p = de(participaciones(salida(), config), "tomi");
@@ -245,12 +276,12 @@ describe("salidas: previa y boliche", () => {
     expect(de(ps, "nico").llegoTarde).toBe(false);
   });
 
-  it("sin hora de boliche, todos contra la hora de la previa", () => {
+  it("sin hora de boliche, el directo también contra la de la previa", () => {
     const p = de(participaciones(salida({ hora_boliche: null }), config), "nico");
     expect(p.tardanzaMin).toBe(155);
   });
 
-  it("el de la previa pone casa: no llega tarde ni puntual, pero su salida cuenta", () => {
+  it("el de la previa pone casa: no llega tarde ni puntual, pero su salida del boliche cuenta", () => {
     const p = de(participaciones(salida(), config), "juan");
     expect(p.esAnfitrion).toBe(true);
     expect(p.tardanzaMin).toBeNull();
@@ -260,10 +291,12 @@ describe("salidas: previa y boliche", () => {
     expect(p.minutosEnJuntada).toBe(300); // 23:00 → 04:00
   });
 
-  it("el último en irse apaga la luz", () => {
+  it("cerrar el boliche e irse antes cuentan solo para los del boliche", () => {
     const ps = participaciones(salida(), config);
     expect(de(ps, "lu").apagoLaLuz).toBe(true);
     expect(de(ps, "sofi").apagoLaLuz).toBe(true); // 10 min antes, dentro del umbral
+    expect(de(ps, "pato").seFueAntes).toBeNull(); // se fue después de la previa: no es irse antes
+    expect(de(ps, "pato").apagoLaLuz).toBeNull();
   });
 
   it("suma como organizador el elegido, no el que la cargó", () => {
@@ -275,9 +308,39 @@ describe("salidas: previa y boliche", () => {
   it("si el organizador no fue, no suma", () => {
     const e = salida();
     const ps = participaciones(
-      { ...e, invitaciones: [{ user_id: "lu", rsvp: "voy" }], asistencias: e.asistencias.filter((a) => a.user_id !== "lu") },
+      { ...e, invitaciones: [{ user_id: "lu", rsvp: "voy" }], asistencias: e.asistencias.filter((x) => x.user_id !== "lu") },
       config,
     );
     expect(de(ps, "lu").organizo).toBe(false);
+  });
+
+  it("filas viejas sin marcar: se deducen de los horarios", () => {
+    const viejo = salida({
+      asistencias: [
+        { user_id: "tomi", llegada: h("2026-12-11", "23:20"), salida: h("2026-12-12", "05:40"), salida_automatica: false },
+        {
+          user_id: "sofi",
+          llegada: h("2026-12-12", "01:45"),
+          llegada_boliche: h("2026-12-12", "01:45"),
+          salida: h("2026-12-12", "05:40"),
+          salida_automatica: false,
+        },
+      ],
+    });
+    const ps = participaciones(viejo, config);
+    expect([de(ps, "tomi").fuePrevia, de(ps, "tomi").fueBoliche]).toEqual([true, true]);
+    expect([de(ps, "sofi").fuePrevia, de(ps, "sofi").fueBoliche]).toEqual([false, true]);
+  });
+
+  it("sin previa: todos son del boliche, contra la hora citada", () => {
+    const e = salida({
+      anfitrion_id: null,
+      hora_citada: h("2026-12-12", "01:30"),
+      hora_boliche: null,
+      asistencias: [a("nico", "01:50", "05:40", false, true, "01:50")],
+    });
+    const p = de(participaciones(e, config), "nico");
+    expect([p.fuePrevia, p.fueBoliche]).toEqual([false, true]);
+    expect(p.tardanzaMin).toBe(20);
   });
 });

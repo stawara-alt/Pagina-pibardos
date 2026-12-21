@@ -43,32 +43,34 @@ export function horaEnJuntada(hhmm: string, horaCitada: Date): Date {
 /**
  * Mostrar el QR: solo el anfitrión (ni admins ni el que la creó: el que tiene el QR
  * podría marcarse la llegada sin estar). Si no hay anfitrión (cenas, salidas,
- * especiales), el que la organizó.
+ * especiales), el que la organizó. En una salida, ya en el boliche, también el organizador
+ * (para los que llegan directo).
  */
 export function puedeMostrarQR(
   e: Pick<Evento, "creado_por" | "anfitrion_id" | "usa_qr"> & {
+    tipo?: Evento["tipo"];
     organizador_id?: string | null;
+    fin_previa?: Date | null;
   },
   u: Pick<Quien, "id">,
 ): boolean {
   if (!e.usa_qr) return false;
-  return e.anfitrion_id ? e.anfitrion_id === u.id : (e.organizador_id ?? e.creado_por) === u.id;
-}
-
-/**
- * Contra qué hora se mide la llegada. En una salida con previa, el que llega
- * después de la hora del boliche fue directo al boliche: se mide contra esa hora.
- */
-export function horaDeReferencia(e: { hora_citada: Date; hora_boliche?: Date | null }, llegada: Date): Date {
-  return e.hora_boliche && llegada.getTime() >= e.hora_boliche.getTime() ? e.hora_boliche : e.hora_citada;
+  const organizador = e.organizador_id ?? e.creado_por;
+  if (e.tipo === "salida" && e.fin_previa && organizador === u.id) return true;
+  return e.anfitrion_id ? e.anfitrion_id === u.id : organizador === u.id;
 }
 
 /**
  * Pinchar: el que abrió el QR o un admin. Si nadie abrió el QR todavía,
  * cualquiera de los que gestionan el evento (creador, anfitrión).
+ * En una salida, también el organizador y el de la previa (los dos terminan en el boliche).
  */
-export function puedePinchar(e: Pick<Evento, "creado_por" | "anfitrion_id" | "qr_abierto_por">, u: Quien): boolean {
+export function puedePinchar(
+  e: Pick<Evento, "creado_por" | "anfitrion_id" | "qr_abierto_por"> & { tipo?: Evento["tipo"]; organizador_id?: string | null },
+  u: Quien,
+): boolean {
   if (u.rol === "admin") return true;
+  if (e.tipo === "salida" && ((e.organizador_id ?? e.creado_por) === u.id || e.anfitrion_id === u.id)) return true;
   if (e.qr_abierto_por) return e.qr_abierto_por === u.id;
   return puedeGestionarEvento(e, u);
 }

@@ -93,6 +93,8 @@ async function migrar(): Promise<void> {
               where table_schema = 'public' and table_name = 'events' and column_name = 'hora_boliche')
       and exists (select 1 from information_schema.columns
               where table_schema = 'public' and table_name = 'events' and column_name = 'cancelada_ya_terminada')
+      and exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'attendance' and column_name = 'llegada_boliche')
       as listo
   `;
   if (listo) return;
@@ -231,6 +233,13 @@ async function migrar(): Promise<void> {
 
     // 9. Un admin puede cancelar una juntada que ya terminó: se recuerda para poder devolverla tal cual
     await tx`alter table events add column if not exists cancelada_ya_terminada boolean not null default false`;
+
+    // 10. Salidas en dos partes: la previa y el boliche, cada una con sus horarios
+    await tx`alter table events add column if not exists fin_previa timestamptz`;
+    await tx`alter table events add column if not exists inicio_boliche timestamptz`;
+    await tx`alter table attendance add column if not exists previa boolean`;
+    await tx`alter table attendance add column if not exists boliche boolean`;
+    await tx`alter table attendance add column if not exists llegada_boliche timestamptz`;
 
     for (const tabla of ["gastos", "gasto_partes", "pagos"]) {
       await tx.unsafe(`alter table ${tabla} enable row level security`);

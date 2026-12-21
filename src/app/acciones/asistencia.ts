@@ -10,7 +10,9 @@ import {
   abrirQR,
   deshacerSalida,
   guardarAsistenciaManual,
+  llegamosAlBoliche,
   marcarSalida,
+  nosVamosAlBoliche,
   pinchar,
   registrarLlegada,
   type FilaManual,
@@ -27,8 +29,14 @@ async function textoLlegada(r: ResultadoLlegada, grupoId: string): Promise<Mensa
   switch (r.tipo) {
     case "llegada": {
       const { tolerancia_min } = await obtenerConfiguracion(grupoId);
-      return { tipo: "ok", ...mensajeLlegada(r.tardanzaMin, tolerancia_min) };
+      const m = mensajeLlegada(r.tardanzaMin, tolerancia_min);
+      // Salidas: a qué parte llegó (el que va directo al boliche se mide contra la hora del boliche)
+      if (r.parte === "boliche") return { tipo: "ok", titulo: m.titulo, detalle: `Llegaste directo al boliche 🪩. ${m.detalle}` };
+      if (r.parte === "previa") return { tipo: "ok", titulo: m.titulo, detalle: `Llegaste a la previa. ${m.detalle}` };
+      return { tipo: "ok", ...m };
     }
+    case "boliche":
+      return { tipo: "ok", titulo: "Llegaste al boliche 🪩", detalle: "Quedó marcada la hora en que entraste." };
     case "ya":
       return { tipo: "aviso", titulo: "Ya estabas", detalle: `Tu llegada quedó marcada a las ${hora(r.llegada)}.` };
     case "anfitrion":
@@ -103,6 +111,29 @@ export async function marcarSalidaAccion(eventoId: string, userId: string): Prom
   return {};
 }
 
+/** Salidas: termina la previa. Los que no van al boliche quedan con la salida a esa hora. */
+export async function nosVamosAlBolicheAccion(eventoId: string, van: string[]): Promise<{ error?: string }> {
+  const yo = await requerirUsuario();
+  if (!esUuid(eventoId) || !van.every(esUuid)) return { error: "Datos inválidos." };
+  if (!(await obtenerEvento(eventoId, yo.grupo_id))) return { error: "Ese evento no existe." };
+  const r = await nosVamosAlBoliche(eventoId, van, yo.id, new Date());
+  if (!r.ok) return { error: r.error };
+  if (r.termino) redirect(`/e/${eventoId}?termino=1`);
+  refresh();
+  return {};
+}
+
+/** Salidas: entraron al boliche los que venían de la previa. */
+export async function llegamosAlBolicheAccion(eventoId: string): Promise<{ error?: string }> {
+  const yo = await requerirUsuario();
+  if (!esUuid(eventoId)) return { error: "Datos inválidos." };
+  if (!(await obtenerEvento(eventoId, yo.grupo_id))) return { error: "Ese evento no existe." };
+  const r = await llegamosAlBoliche(eventoId, yo.id, new Date());
+  if (!r.ok) return { error: r.error };
+  refresh();
+  return {};
+}
+
 export async function deshacerSalidaAccion(eventoId: string, userId: string): Promise<{ error?: string }> {
   const yo = await requerirUsuario();
   if (!esUuid(eventoId) || !esUuid(userId)) return { error: "Datos inválidos." };
@@ -156,14 +187,40 @@ export async function guardarAsistencia(_prev: EstadoForm, fd: FormData): Promis
   // Solo personas de este grupo
   const delGrupo = new Set((await listarUsuarios(yo.grupo_id, { incluirInactivos: true })).map((u) => u.id));
   const personas = [...new Set(fd.getAll("persona").map(String))].filter((x) => esUuid(x) && delGrupo.has(x));
+  const esSalida = evento.tipo === "salida";
+  const conPrevia = esSalida && !!evento.anfitrion_id;
   const filas: FilaManual[] = [];
   for (const uid of personas) {
     const fue = fd.get(`fue_${uid}`) === "on";
     const llegada = conHorarios ? leerHora(`llegada_${uid}`) : null;
     const salida = conHorarios ? leerHora(`salida_${uid}`) : null;
-    if (llegada === "error" || salida === "error") return { error: "Hay una hora mal escrita (tiene que ser HH:MM)." };
-    filas.push({ user_id: uid, fue, llegada: fue ? llegada : null, salida: fue ? salida : null });
+    const alBoliche = conHorarios && conPrevia ? leerHora(`llegada_boliche_${uid}`) : null;
+    if (llegada === "error" || salida === "error" || alBoliche === "error") {
+      return { error: "Hay una hora mal escrita (tiene que ser HH:MM)." };
+    }
+    if (!esSalida) {
+      filas.push({ user_id: uid, fue, llegada: fue ? llegada : null, salida: fue ? salida : null });
+      continue;
+    }
+    // Salidas: a qué partes fue. Sin previa, todos son del boliche.
+    const previa = conPrevia ? uid === evento.anfitrion_id || fd.get(`previa_${uid}`) === "on" : false;
+    const boliche = conPrevia ? fd.get(`boliche_${uid}`) === "on" : true;
+    if (fue && !previa && !boliche) return { error: "Marcá si cada uno fue a la previa, al boliche o a los dos." };
+    // El que fue directo al boliche llegó a la hora del boliche
+    const llegadaFinal = previa ? llegada : (alBoliche ?? llegada);
+    filas.push({
+      user_id: uid,
+      fue,
+      llegada: fue ? llegadaFinal : null,
+      salida: fue ? salida : null,
+      previa: fue ? previa : null,
+      boliche: fue ? boliche : null,
+      llegada_boliche: fue && boliche ? (conPrevia ? (previa ? alBoliche : llegadaFinal) : llegadaFinal) : null,
+    });
   }
+  const finPrevia = conHorarios && conPrevia ? leerHora("fin_previa") : null;
+  const inicioBoliche = conHorarios && conPrevia ? leerHora("inicio_boliche") : null;
+  if (finPrevia === "error" || inicioBoliche === "error") return { error: "Hay una hora mal escrita (tiene que ser HH:MM)." };
 
   let horaPinche: Date | null = null;
   const pincheTexto = String(fd.get("pinche") ?? "").trim();
@@ -171,7 +228,11 @@ export async function guardarAsistencia(_prev: EstadoForm, fd: FormData): Promis
     if (!/^\d{1,2}:\d{2}$/.test(pincheTexto)) return { error: "La hora del pinche tiene que ser HH:MM." };
     horaPinche = horaEnJuntada(pincheTexto, evento.hora_citada);
   }
-  const r = await guardarAsistenciaManual(id, yo.id, filas, { cerrar: fd.get("cerrar") === "1", horaPinche });
+  const r = await guardarAsistenciaManual(id, yo.id, filas, {
+    cerrar: fd.get("cerrar") === "1",
+    horaPinche,
+    ...(conHorarios && conPrevia && { finPrevia, inicioBoliche }),
+  });
   if (!r.ok) return { error: r.error };
   if (fd.get("cerrar") === "1") redirect(`/e/${id}`);
   refresh();

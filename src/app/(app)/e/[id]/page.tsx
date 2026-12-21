@@ -12,6 +12,7 @@ import { AvisosWhatsApp } from "@/components/AvisosWhatsApp";
 import { Avatar } from "@/components/Avatar";
 import { BotonEscanear } from "@/components/BotonEscanear";
 import { EnVivo, type PersonaEnVivo } from "@/components/EnVivo";
+import { faseSalida, partesDe } from "@/lib/salida";
 import { LineaDeTiempo } from "@/components/LineaDeTiempo";
 import { PanelPinche } from "@/components/PanelPinche";
 import { Palitos } from "@/components/Palitos";
@@ -108,6 +109,7 @@ async function Contenido({ params, searchParams }: Props) {
     .map((a) => {
       const u = persona(a.user_id)!;
       const quien = marcaron.get(a.user_id);
+      const partes = evento.tipo === "salida" ? partesDe(evento, a) : null;
       return {
         id: u.id,
         nombre: u.nombre,
@@ -118,6 +120,11 @@ async function Contenido({ params, searchParams }: Props) {
         salida: a.salida ? hora(a.salida) : null,
         anfitrion: a.user_id === evento.anfitrion_id,
         marcoSalida: quien ? (quien === yo.id ? "vos" : persona(quien) ? nombreCorto(persona(quien)!) : null) : null,
+        ...(partes && {
+          previa: partes.previa,
+          boliche: partes.boliche,
+          llegadaBoliche: a.llegada_boliche ? hora(a.llegada_boliche) : null,
+        }),
       };
     });
 
@@ -263,7 +270,14 @@ async function Contenido({ params, searchParams }: Props) {
               <BotonEscanear eventoId={evento.id} />
               <p className="mt-1.5 text-center text-xs text-apagado">
                 Cuando llegues, escaneá el QR del celular de{" "}
-                {anfitrion ? nombreCorto(anfitrion) : organizador ? nombreCorto(organizador) : "quien la organiza"}.
+                {evento.tipo === "salida" && evento.fin_previa && anfitrion && organizador && anfitrion.id !== organizador.id
+                  ? `${nombreCorto(anfitrion)} o ${nombreCorto(organizador)}`
+                  : anfitrion
+                    ? nombreCorto(anfitrion)
+                    : organizador
+                      ? nombreCorto(organizador)
+                      : "quien la organiza"}
+                {evento.tipo === "salida" && evento.fin_previa ? " en el boliche" : ""}.
               </p>
             </div>
           )}
@@ -273,7 +287,13 @@ async function Contenido({ params, searchParams }: Props) {
             </Link>
           )}
           {enCurso && evento.usa_qr && (
-            <EnVivo eventoId={evento.id} yoId={yo.id} personas={enVivo} salida={evento.tipo === "salida"} />
+            <EnVivo
+              eventoId={evento.id}
+              yoId={yo.id}
+              personas={enVivo}
+              fase={evento.tipo === "salida" ? faseSalida(evento) : undefined}
+              finPrevia={evento.fin_previa ? hora(evento.fin_previa) : null}
+            />
           )}
           {pinchoYo && evento.usa_qr && (
             <PanelPinche

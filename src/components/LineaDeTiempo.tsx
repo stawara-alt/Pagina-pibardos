@@ -1,7 +1,7 @@
 // Cómo fue una juntada: duración, línea de tiempo de llegadas y salidas, y quién faltó.
 
-import { horaDeReferencia } from "@/lib/asistencia";
-import { Avatar } from "./Avatar";
+import { Faltaron } from "./Faltaron";
+import { LineaDeTiempoSalida } from "./LineaDeTiempoSalida";
 import { Hoja } from "./ui";
 import type { Asistencia, EventoDetalle } from "@/lib/datos/eventos";
 import { duracion, hora, minutosEntre } from "@/lib/time";
@@ -18,6 +18,9 @@ export function LineaDeTiempo({
   usuarios: Map<string, Usuario>;
   tolerancia: number;
 }) {
+  // Las salidas tienen dos partes (previa y boliche), cada una con sus horarios
+  if (evento.tipo === "salida") return <LineaDeTiempoSalida evento={evento} usuarios={usuarios} tolerancia={tolerancia} />;
+
   const asistio = new Map<string, Asistencia>(evento.asistencias.map((a) => [a.user_id, a]));
   const anfitrion = evento.anfitrion_id ? usuarios.get(evento.anfitrion_id) : undefined;
   const fueron = new Set([...asistio.keys(), ...(evento.anfitrion_id ? [evento.anfitrion_id] : [])]);
@@ -33,17 +36,7 @@ export function LineaDeTiempo({
   const filas: Fila[] = [];
   if (evento.usa_qr) {
     if (anfitrion) {
-      // En una salida, el de la previa también se va del boliche: su barra termina cuando se fue
-      const suya = evento.tipo === "salida" ? asistio.get(anfitrion.id) : undefined;
-      const hasta = suya?.salida ?? pinche;
-      filas.push({
-        u: anfitrion,
-        desde: evento.hora_citada,
-        hasta,
-        tarde: null,
-        anfitrion: true,
-        editado: !!suya?.editado_manual,
-      });
+      filas.push({ u: anfitrion, desde: evento.hora_citada, hasta: pinche, tarde: null, anfitrion: true, editado: false });
     }
     for (const a of evento.asistencias) {
       const u = usuarios.get(a.user_id);
@@ -53,7 +46,7 @@ export function LineaDeTiempo({
         u,
         desde: a.llegada,
         hasta: salida,
-        tarde: Math.max(0, minutosEntre(horaDeReferencia(evento, a.llegada), a.llegada)),
+        tarde: Math.max(0, minutosEntre(evento.hora_citada, a.llegada)),
         anfitrion: false,
         editado: a.editado_manual,
       });
@@ -130,11 +123,7 @@ export function LineaDeTiempo({
                       {f.editado && <span title="Horario corregido a mano"> ✏️</span>}
                     </span>
                     <span className="block text-[0.7rem] text-apagado tabular-nums">
-                      {f.anfitrion
-                        ? evento.tipo === "salida"
-                          ? `previa${f.hasta ? `, se fue ${hora(f.hasta)}` : ""}`
-                          : "pone casa"
-                        : `${hora(f.desde)}${f.hasta ? `–${hora(f.hasta)}` : ""}`}
+                      {f.anfitrion ? "pone casa" : `${hora(f.desde)}${f.hasta ? `–${hora(f.hasta)}` : ""}`}
                       {tarde && <strong className="text-texto"> +{f.tarde}′</strong>}
                     </span>
                   </span>
@@ -149,27 +138,12 @@ export function LineaDeTiempo({
             })}
           </ul>
           <p className="mt-2 ml-[5.5rem] text-[0.7rem] text-apagado">
-            {evento.tipo === "salida"
-              ? `Las dos líneas oscuras: la previa (${hora(evento.hora_citada)})${pinche ? ` y cuando se fue el último (${hora(pinche)})` : ""}.`
-              : `Las dos líneas oscuras: hora citada (${hora(evento.hora_citada)})${pinche ? ` y pinche (${hora(pinche)})` : ""}.`}
+            Las dos líneas oscuras: hora citada ({hora(evento.hora_citada)}){pinche ? ` y pinche (${hora(pinche)})` : ""}.
           </p>
         </Hoja>
       )}
 
-      {faltaron.length > 0 && (
-        <div className="mt-3">
-          <h3 className="mb-1.5 text-sm font-bold">Faltaron</h3>
-          <ul className="flex flex-wrap gap-x-4 gap-y-2">
-            {faltaron.map((u) => (
-              <li key={u.id} className="flex items-center gap-1.5">
-                <Avatar persona={u} tamanio="sm" />
-                <span className="font-semibold">{nombreCorto(u)}</span>
-                {rsvp.get(u.id) === "voy" && <span className="text-xs font-bold text-novoy">dijo que iba</span>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <Faltaron faltaron={faltaron} rsvp={rsvp} />
     </section>
   );
 }

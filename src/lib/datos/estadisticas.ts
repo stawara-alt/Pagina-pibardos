@@ -31,8 +31,20 @@ export async function eventosParaCalculo(
     sql<{ event_id: string; user_id: string; rsvp: Respuesta | null }[]>`
       select event_id, user_id, rsvp from invitations where event_id = any(${ids}::uuid[])
     `,
-    sql<{ event_id: string; user_id: string; llegada: Date | null; salida: Date | null; salida_automatica: boolean }[]>`
-      select event_id, user_id, llegada, salida, salida_automatica from attendance where event_id = any(${ids}::uuid[])
+    sql<
+      {
+        event_id: string;
+        user_id: string;
+        llegada: Date | null;
+        salida: Date | null;
+        salida_automatica: boolean;
+        previa: boolean | null;
+        boliche: boolean | null;
+        llegada_boliche: Date | null;
+      }[]
+    >`
+      select event_id, user_id, llegada, salida, salida_automatica, previa, boliche, llegada_boliche
+      from attendance where event_id = any(${ids}::uuid[])
     `,
     sql<(CambioRsvp & { event_id: string })[]>`
       select event_id, user_id, de, a, at from rsvp_history where event_id = any(${ids}::uuid[])
